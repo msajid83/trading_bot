@@ -1,7 +1,10 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
-    <TargetFramework>net10.0</TargetFramework>
+    <!-- Windows-specific from stage 05: named-pipe PipeSecurity/PipeAccessRule (the IPC
+         transport's access-control layer) are Windows-only APIs. Both actual consumers
+         (Service, Desktop) already target net10.0-windows, so this is not a portability loss. -->
+    <TargetFramework>net10.0-windows</TargetFramework>
   </PropertyGroup>
 
 </Project>

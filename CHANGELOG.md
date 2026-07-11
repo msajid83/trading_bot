@@ -5,6 +5,41 @@ All notable changes to this project are documented in this file. Format follows
 
 ## [Unreleased]
 
+### Added — Stage 05: Windows Service and Desktop IPC
+
+- `TradingBot.Contracts` retargeted to `net10.0-windows` (both consumers already were) and
+  expanded from DTOs-only to a shared IPC library: `Ipc/IpcFraming` (length-prefixed JSON
+  framing), `Ipc/HealthIpcClient`/`Ipc/HealthIpcServer` (named-pipe transport with an
+  OS-enforced, current-user-only ACL), `Ipc/IHealthIpcClient` (testable abstraction),
+  `Ipc/HealthStatusRequest`/`HealthStatusResponse`, and `Process/SingleInstanceGuard` (shared by
+  both Service and Desktop entry points).
+- `TradingBot.Domain.Bot.StartupMarker`: a "dirty at startup, clean only at graceful shutdown"
+  crash-detection marker, plus `TradingBot.Infrastructure.Diagnostics.StartupMarkerStore`
+  (JSON file persistence, same DTO-mapping convention as the configuration
+  importer/exporter and the DPAPI vault).
+- `TradingBot.Service.Worker` now drives `BotStateMachine` through its real lifecycle
+  (Initializing → Running → ShuttingDown → Stopped) and persists the clean-shutdown marker;
+  `IpcHealthHostedService` hosts the health IPC server and answers each request from the live,
+  shared `BotStateMachine` state. `Program.cs` wires single-instance enforcement (fails fast,
+  before any hosting/DI work), startup-marker load/save, and `AddWindowsService()` for future
+  Windows Service installability (stage 40).
+- `TradingBot.Desktop`: a minimal MVVM shell (`Mvvm/ObservableObject`, `Mvvm/RelayCommand`,
+  `ViewModels/MainViewModel`) that connects to the Service over IPC and displays connection
+  status, bot state, health, and unclean-shutdown recovery — proving the IPC channel works end
+  to end, ahead of the full dashboard (stage 31/32). `App.xaml.cs` enforces single-instance and
+  manually constructs `MainWindow` (no `StartupUri`) so a duplicate launch never shows a window.
+- Two new test projects, `TradingBot.Contracts.Tests` (16 tests, including real named-pipe
+  integration tests) and `TradingBot.Desktop.Tests` (16 tests, view-model logic via a fake IPC
+  client), plus 13 more tests in Domain/Infrastructure for `StartupMarker`. 45 new tests total.
+- ADR 0006 (Windows Service and Desktop IPC), including three real bugs found and fixed via
+  test-driven development and manual end-to-end verification: a pipe disposed mid-handoff, a
+  missing `CreateNewInstance` pipe access right blocking a second connection, and a negative
+  uptime caused by mixing `DateTimeOffset.UtcNow` with an injected `TimeProvider`.
+
+Manually verified end to end: the built Service starts, rejects a second concurrent launch,
+answers a real health query over the named pipe correctly, and — after a forced kill followed by
+a restart — correctly reports `RecoveredFromUncleanShutdown: true`.
+
 ### Added — Stage 04: Secrets, Identity, and Local Authorization
 
 - `TradingBot.Domain.Security`: `Role` (Viewer/Operator/Owner), `Permission` and
