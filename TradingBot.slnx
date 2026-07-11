@@ -1,0 +1,18 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/TradingBot.Application/TradingBot.Application.csproj" />
+    <Project Path="src/TradingBot.Contracts/TradingBot.Contracts.csproj" />
+    <Project Path="src/TradingBot.Desktop/TradingBot.Desktop.csproj" />
+    <Project Path="src/TradingBot.Domain/TradingBot.Domain.csproj" />
+    <Project Path="src/TradingBot.Infrastructure/TradingBot.Infrastructure.csproj" />
+    <Project Path="src/TradingBot.Persistence/TradingBot.Persistence.csproj" />
+    <Project Path="src/TradingBot.Service/TradingBot.Service.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/TradingBot.Application.Tests/TradingBot.Application.Tests.csproj" />
+    <Project Path="tests/TradingBot.ArchitectureTests/TradingBot.ArchitectureTests.csproj" />
+    <Project Path="tests/TradingBot.Domain.Tests/TradingBot.Domain.Tests.csproj" />
+    <Project Path="tests/TradingBot.Infrastructure.Tests/TradingBot.Infrastructure.Tests.csproj" />
+    <Project Path="tests/TradingBot.Persistence.Tests/TradingBot.Persistence.Tests.csproj" />
+  </Folder>
+</Solution>

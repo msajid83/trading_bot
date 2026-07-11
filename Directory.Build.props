@@ -1,0 +1,47 @@
+<Project>
+
+  <PropertyGroup>
+    <!-- Applies to every project in the solution unless explicitly overridden. -->
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <LangVersion>latest</LangVersion>
+    <Deterministic>true</Deterministic>
+
+    <!-- Coding standard: file-scoped namespaces, explicit access modifiers everywhere. -->
+    <EnforceCodeStyleInBuild>true</EnforceCodeStyleInBuild>
+
+    <!-- Static analysis: enable the full .NET analyzer suite and fail the build on warnings. -->
+    <AnalysisLevel>latest-recommended</AnalysisLevel>
+    <AnalysisMode>Recommended</AnalysisMode>
+    <EnableNETAnalyzers>true</EnableNETAnalyzers>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+
+    <!-- CS1591 (missing XML doc comment) is suppressed per-project below rather than globally,
+         so test projects still enforce it never triggers and src projects opt in deliberately. -->
+    <NoWarn>$(NoWarn);CS1591</NoWarn>
+
+    <!-- Company / product metadata surfaced in built assemblies. -->
+    <Company>TradingBot</Company>
+    <Product>TradingBot</Product>
+    <Copyright>Copyright (c) TradingBot Project Contributors</Copyright>
+
+    <!-- Every project restores centrally-versioned packages; see Directory.Packages.props. -->
+    <ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally>
+    <CentralPackageTransitivePinningEnabled>true</CentralPackageTransitivePinningEnabled>
+  </PropertyGroup>
+
+  <!-- Test projects: no public API surface, so missing XML doc comments are not an error, and
+       CA1707 (no underscores in identifiers) is suppressed because Arrange/Act/Assert-style
+       Method_Scenario_Expectation test names are the project's naming convention. -->
+  <PropertyGroup Condition="$(MSBuildProjectName.EndsWith('.Tests')) OR $(MSBuildProjectName.EndsWith('ArchitectureTests'))">
+    <IsPackable>false</IsPackable>
+    <GenerateDocumentationFile>false</GenerateDocumentationFile>
+    <NoWarn>$(NoWarn);CA1707</NoWarn>
+  </PropertyGroup>
+
+  <!-- Non-test projects: generate XML documentation per coding standards (public contracts documented). -->
+  <PropertyGroup Condition="!$(MSBuildProjectName.EndsWith('.Tests')) AND !$(MSBuildProjectName.EndsWith('ArchitectureTests'))">
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+  </PropertyGroup>
+
+</Project>
