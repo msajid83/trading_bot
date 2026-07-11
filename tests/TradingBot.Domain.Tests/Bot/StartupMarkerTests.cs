@@ -68,4 +68,40 @@ public sealed class StartupMarkerTests
 
         StartupMarker.DetermineIfPreviousShutdownWasUnclean(previous).Should().BeTrue();
     }
+
+    [Fact]
+    public void CreateForStartup_AssignsAUniqueId()
+    {
+        StartupMarker first = StartupMarker.CreateForStartup(Now(), "1.0.0");
+        StartupMarker second = StartupMarker.CreateForStartup(Now(), "1.0.0");
+
+        first.Id.Should().NotBe(second.Id);
+        first.Id.Should().NotBeEmpty();
+    }
+
+    [Fact]
+    public void WithCleanShutdown_PreservesId()
+    {
+        StartupMarker original = StartupMarker.CreateForStartup(Now(), "1.0.0");
+
+        StartupMarker updated = original.WithCleanShutdown(Now());
+
+        updated.Id.Should().Be(original.Id);
+    }
+
+    [Fact]
+    public void Reconstitute_RoundTripsAllFields()
+    {
+        Guid id = Guid.NewGuid();
+        Instant startedAt = Now();
+        Instant cleanAt = Now();
+
+        StartupMarker marker = StartupMarker.Reconstitute(id, startedAt, isCleanShutdown: true, cleanAt, "2.0.0");
+
+        marker.Id.Should().Be(id);
+        marker.StartedAtUtc.Should().Be(startedAt);
+        marker.IsCleanShutdown.Should().BeTrue();
+        marker.CleanShutdownAtUtc.Should().Be(cleanAt);
+        marker.ProcessVersion.Should().Be("2.0.0");
+    }
 }

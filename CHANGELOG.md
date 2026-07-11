@@ -5,6 +5,40 @@ All notable changes to this project are documented in this file. Format follows
 
 ## [Unreleased]
 
+### Added — Stage 06: Persistence, Audit, and Migrations
+
+- `TradingBot.Persistence` (new project): `TradingBotDbContext` (EF Core + SQLite),
+  `TradingBotDbContextFactory` (implements both `IDbContextFactory<TradingBotDbContext>` for
+  runtime use and `IDesignTimeDbContextFactory<TradingBotDbContext>` for `dotnet ef` tooling),
+  `Options/PersistenceOptions`, and the `InitialCreate` migration (`AuditLogEntries`,
+  `StartupMarkers` tables).
+- `TradingBot.Domain.Audit`: `AuditEntry` (immutable, no `init` accessors — tamper evidence would
+  be pointless if the type itself allowed silent mutation), `AuditChainHasher` (SHA-256 hash
+  chaining with length-prefixed field encoding), `AuditChainVerification`. `IAuditLogRepository`
+  (`TradingBot.Application.Persistence`) and its SQLite-backed `AuditLogRepository`
+  implementation — append is transactional (read-tail, link, insert) so a losing concurrent
+  append fails safely (`DbUpdateException`) instead of corrupting the chain.
+- `IStartupMarkerRepository` and its SQLite-backed `StartupMarkerRepository`, replacing stage 05's
+  file-based `StartupMarkerStore` outright. `StartupMarker` gained an `Id` (`Guid`) so the
+  startup-time row can be unambiguously updated at clean shutdown.
+- `TradingBot.Persistence.Backup.SqliteBackupService`: `BackupAsync` (SQLite `VACUUM INTO` for a
+  consistent point-in-time snapshot) and `VerifyBackupIntegrityAsync` (reopens the backup
+  independently, runs `PRAGMA integrity_check`, then verifies its audit chain) — a backup is only
+  trusted once it has actually been reopened and checked, not merely written.
+- `TradingBot.Service.Program.cs` now runs `Database.MigrateAsync()` before any hosted service
+  starts and wires the SQLite-backed repositories; `Worker` appends a `BotStateTransition` audit
+  entry on every bot lifecycle transition and uses `IStartupMarkerRepository.UpdateAsync` for the
+  clean-shutdown marker.
+- 23 new Domain tests (`AuditChainHasherTests`, `AuditEntryTests`) and 21 new Persistence
+  integration tests against real SQLite temp-file databases, plus 3 new `StartupMarkerTests` for
+  the new `Id` field. Full solution: 345 tests passing, 0 warnings, 0 errors.
+- ADR 0007 (persistence, audit, and migrations), including four real bugs found and fixed via
+  test-driven development: a SHA-256 hash collision in the audit chain encoding (a genuine
+  tamper-evidence weakness caught by a dedicated boundary test), an unsupported SQLite `ORDER BY
+  DateTimeOffset` translation, SQLite connection-pool file locks blocking test cleanup on Windows,
+  and `PRAGMA integrity_check` throwing instead of returning a result string for a non-SQLite
+  file.
+
 ### Added — Stage 05: Windows Service and Desktop IPC
 
 - `TradingBot.Contracts` retargeted to `net10.0-windows` (both consumers already were) and

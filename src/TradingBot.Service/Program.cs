@@ -1,11 +1,17 @@
+using Microsoft.EntityFrameworkCore;
+using TradingBot.Application.Persistence;
 using TradingBot.Contracts.Process;
 using TradingBot.Domain.Bot;
 using TradingBot.Domain.Primitives;
-using TradingBot.Infrastructure.Diagnostics;
+using TradingBot.Persistence;
+using TradingBot.Persistence.Audit;
+using TradingBot.Persistence.Backup;
+using TradingBot.Persistence.Options;
+using TradingBot.Persistence.StartupMarkers;
 using TradingBot.Service;
 
 // Single-instance guard runs before any hosting/DI work: if another instance already holds the
-// mutex, fail fast without spinning up the host, the IPC pipe, or touching the startup marker.
+// mutex, fail fast without spinning up the host, the database, or the IPC pipe.
 using var singleInstanceGuard = new SingleInstanceGuard("TradingBot.Service");
 
 if (!singleInstanceGuard.IsPrimaryInstance)
@@ -22,13 +28,30 @@ if (!singleInstanceGuard.IsPrimaryInstance)
 TimeProvider timeProvider = TimeProvider.System;
 Instant startedAtUtc = Instant.FromUtc(timeProvider.GetUtcNow());
 
-var markerStore = new StartupMarkerStore(StartupMarkerStoreOptions.Default);
-StartupMarker? previousMarker = await markerStore.LoadAsync(CancellationToken.None).ConfigureAwait(false);
+PersistenceOptions persistenceOptions = PersistenceOptions.Default;
+DbContextOptions<TradingBotDbContext> dbContextOptions = new DbContextOptionsBuilder<TradingBotDbContext>()
+    .UseSqlite(persistenceOptions.ConnectionString)
+    .Options;
+
+// Apply any pending migrations before anything else touches the database.
+await using (var migrationContext = new TradingBotDbContext(dbContextOptions))
+{
+    await migrationContext.Database.MigrateAsync().ConfigureAwait(false);
+}
+
+// Reused for both the bootstrap repositories below and the DI-registered ones later, so
+// everything shares one factory instance.
+var dbContextFactory = new TradingBotDbContextFactory(dbContextOptions);
+
+var startupMarkerRepository = new StartupMarkerRepository(dbContextFactory);
+var auditLogRepository = new AuditLogRepository(dbContextFactory);
+
+StartupMarker? previousMarker = await startupMarkerRepository.GetMostRecentAsync(CancellationToken.None).ConfigureAwait(false);
 bool recoveredFromUncleanShutdown = StartupMarker.DetermineIfPreviousShutdownWasUnclean(previousMarker);
 
 string processVersion = typeof(Worker).Assembly.GetName().Version?.ToString() ?? "unknown";
 StartupMarker startupMarker = StartupMarker.CreateForStartup(startedAtUtc, processVersion);
-await markerStore.SaveAsync(startupMarker, CancellationToken.None).ConfigureAwait(false);
+await startupMarkerRepository.AppendAsync(startupMarker, CancellationToken.None).ConfigureAwait(false);
 
 var botStateMachine = BotStateMachine.CreateInitializing(startedAtUtc);
 
@@ -38,8 +61,12 @@ builder.Services.AddWindowsService(options => options.ServiceName = "TradingBot"
 builder.Services.AddSingleton(timeProvider);
 builder.Services.AddSingleton(botStateMachine);
 builder.Services.AddSingleton(startupMarker);
-builder.Services.AddSingleton(markerStore);
 builder.Services.AddSingleton(new StartupRecoveryInfo(recoveredFromUncleanShutdown));
+builder.Services.AddSingleton(persistenceOptions);
+builder.Services.AddSingleton<IDbContextFactory<TradingBotDbContext>>(dbContextFactory);
+builder.Services.AddSingleton<IStartupMarkerRepository>(startupMarkerRepository);
+builder.Services.AddSingleton<IAuditLogRepository>(auditLogRepository);
+builder.Services.AddSingleton<SqliteBackupService>();
 
 builder.Services.AddHostedService<Worker>();
 builder.Services.AddHostedService<IpcHealthHostedService>();

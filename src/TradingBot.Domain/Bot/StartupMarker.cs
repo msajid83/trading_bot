@@ -14,13 +14,20 @@ namespace TradingBot.Domain.Bot;
 /// </summary>
 public sealed record StartupMarker
 {
-    private StartupMarker(Instant startedAtUtc, bool isCleanShutdown, Instant? cleanShutdownAtUtc, string processVersion)
+    private StartupMarker(Guid id, Instant startedAtUtc, bool isCleanShutdown, Instant? cleanShutdownAtUtc, string processVersion)
     {
+        Id = id;
         StartedAtUtc = startedAtUtc;
         IsCleanShutdown = isCleanShutdown;
         CleanShutdownAtUtc = cleanShutdownAtUtc;
         ProcessVersion = processVersion;
     }
+
+    /// <summary>Stable identity for this one process run, so a repository's update-at-shutdown
+    /// call can unambiguously target the same row the startup-time insert created — a marker
+    /// carries no other field guaranteed unique enough to key on (two runs could in principle
+    /// start within the same clock tick).</summary>
+    public Guid Id { get; }
 
     public Instant StartedAtUtc { get; }
 
@@ -36,14 +43,14 @@ public sealed record StartupMarker
     public static StartupMarker CreateForStartup(Instant startedAtUtc, string processVersion)
     {
         Guard.AgainstNullOrWhiteSpace(processVersion, nameof(processVersion));
-        return new StartupMarker(startedAtUtc, isCleanShutdown: false, cleanShutdownAtUtc: null, processVersion);
+        return new StartupMarker(Guid.NewGuid(), startedAtUtc, isCleanShutdown: false, cleanShutdownAtUtc: null, processVersion);
     }
 
     /// <summary>Produces the updated marker to persist at graceful shutdown. Does not mutate
     /// this instance — <see cref="StartupMarker"/> is immutable, like every other domain
     /// snapshot type.</summary>
     public StartupMarker WithCleanShutdown(Instant occurredAtUtc) =>
-        new(StartedAtUtc, isCleanShutdown: true, cleanShutdownAtUtc: occurredAtUtc, ProcessVersion);
+        new(Id, StartedAtUtc, isCleanShutdown: true, cleanShutdownAtUtc: occurredAtUtc, ProcessVersion);
 
     /// <summary>
     /// Given the marker loaded from the previous run (or <see langword="null"/> if none exists —
@@ -52,4 +59,13 @@ public sealed record StartupMarker
     /// </summary>
     public static bool DetermineIfPreviousShutdownWasUnclean(StartupMarker? previousRun) =>
         previousRun is { IsCleanShutdown: false };
+
+    /// <summary>Reconstructs a marker from already-persisted data (used when loading from
+    /// storage), preserving its original identity.</summary>
+    public static StartupMarker Reconstitute(
+        Guid id, Instant startedAtUtc, bool isCleanShutdown, Instant? cleanShutdownAtUtc, string processVersion)
+    {
+        Guard.AgainstNullOrWhiteSpace(processVersion, nameof(processVersion));
+        return new StartupMarker(id, startedAtUtc, isCleanShutdown, cleanShutdownAtUtc, processVersion);
+    }
 }
