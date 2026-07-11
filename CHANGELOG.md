@@ -5,6 +5,37 @@ All notable changes to this project are documented in this file. Format follows
 
 ## [Unreleased]
 
+### Added — Stage 03: Configuration and Policy Engine
+
+- `TradingBot.Domain.Configuration`: `OperatingMode` (the mandatory Simulation → ... → Capped
+  autonomous live progression as an enum), `SafetyCeilings` (immutable, hard-coded, single
+  `Default` instance — max risk-per-trade %, max daily loss %, max open positions, max order
+  notional, futures always disabled), `TradingPolicy` (strongly typed, versioned, validated
+  settings snapshot), `PolicyValidationException`, `ConfigurationVersion`,
+  `ConfigurationChangeRecord` (append-only audit entries), `PolicyOverride` (nullable partial
+  layer for profile inheritance), and `ModeProfiles` (fixed per-mode override profiles that
+  never themselves enable live trading).
+- `TradingBot.Application.Configuration.PolicyEngine`: resolves base-default → mode-profile →
+  user-override layers into an `EffectivePolicy`, clamping ceiling/cross-field violations
+  (`EffectiveSettingSource.ClampedForSafety`) instead of throwing, and maintains a versioned,
+  append-only, in-memory change history supporting rollback.
+- `EffectiveSetting<T>`/`EffectivePolicy`/`EffectiveSettingSource`: per-field resolved value plus
+  which layer supplied it (BaseDefault/ModeProfile/UserOverride/ClampedForSafety), satisfying the
+  UI/UX standard's "show effective setting source" requirement structurally.
+- `ConfigurationExporter`/`ConfigurationImporter` + `PolicyOverrideDto`: secret-free JSON
+  import/export of the operator override layer, with unknown JSON fields rejected outright
+  (`JsonUnmappedMemberHandling.Disallow`) and a `SecretFreeGuard` reflection check run before
+  every export.
+- 68 new tests (46 Domain, 22 Application) covering normal, boundary, failure, concurrency
+  (`ConcurrentApplyUserOverride_EveryChangeGetsAUniqueSequentialVersion`), and recovery
+  (`Rollback_ToEarlierVersion_RestoresItsPolicyAsANewVersion`) cases.
+- ADR 0004 (configuration and policy engine).
+
+Live trading requires two independent conditions simultaneously: `OperatingMode` must be
+`LiveManual`/`LiveAutonomous`, and a separate, explicit user override must set
+`LiveTradingEnabled = true`. Neither alone is sufficient, and futures trading cannot be enabled
+by any combination of settings in this build.
+
 ### Added — Stage 02: Domain Model and State Machines
 
 - `TradingBot.Domain.Primitives`: `Instant` (UTC-only timestamp wrapper — the domain never reads
