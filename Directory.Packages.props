@@ -8,6 +8,9 @@
     <!-- Hosting / runtime -->
     <PackageVersion Include="Microsoft.Extensions.Hosting" Version="10.0.9" />
 
+    <!-- Security: DPAPI-backed secret vault -->
+    <PackageVersion Include="System.Security.Cryptography.ProtectedData" Version="9.0.0" />
+
     <!-- Test framework -->
     <PackageVersion Include="Microsoft.NET.Test.Sdk" Version="17.14.1" />
     <PackageVersion Include="xunit" Version="2.9.3" />

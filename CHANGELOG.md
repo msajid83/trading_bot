@@ -5,6 +5,38 @@ All notable changes to this project are documented in this file. Format follows
 
 ## [Unreleased]
 
+### Added — Stage 04: Secrets, Identity, and Local Authorization
+
+- `TradingBot.Domain.Security`: `Role` (Viewer/Operator/Owner), `Permission` and
+  `RolePermissions` (fixed role→permission matrix with a `DangerousActions` subset),
+  `UserIdentity`, `AuthorizationDecision`, `OwnerReauthenticationState`/
+  `OwnerReauthenticationChallenge` (explicit state machine: Pending → Verified/Failed/Expired,
+  with a 5-attempt lockout), `DeclaredApiPermission`,
+  `WithdrawalPermissionProhibitedException`, `SecretDescriptor` (rejects declaring withdrawal
+  permission unconditionally), `SecretAuditAction`/`SecretAuditRecord` (structurally cannot
+  carry a secret value), `UserRoleAssignmentRecord`.
+- `TradingBot.Application.Security`: `ISecretVault`, `IWindowsIdentityProvider`,
+  `IOwnerCredentialVerifier` (ports), `AuthorizationService` (combines RBAC + owner
+  re-authentication into one decision), `OwnerReauthenticationService`, `UserDirectory`
+  (subject→role assignment with append-only audit; unrecognized subjects resolve to no role),
+  `CredentialVaultService` (orchestrates the vault with descriptors and audit history).
+- `TradingBot.Infrastructure.Security`: `DpapiSecretVault` (Windows DPAPI, `CurrentUser` scope,
+  one encrypted file per secret, path-traversal-safe key validation), `WindowsIdentityProvider`,
+  `WindowsLogonOwnerCredentialVerifier` (re-validates the supplied secret as the current Windows
+  account's real password via the `LogonUser` Win32 API), plus the `NativeMethods`/
+  `IWin32LogonInvoker`/`Win32LogonInvoker` P/Invoke seam.
+- 74 new tests (30 Domain, 23 Application, 21 Infrastructure — including real DPAPI
+  round-trip/path-traversal/concurrency integration tests against the actual Windows profile in
+  an isolated temp directory) covering normal, boundary, failure, concurrency, and recovery
+  cases.
+- ADR 0005 (secrets, identity, and local authorization).
+
+Two real concurrency/correctness bugs were found and fixed while writing this stage's tests: a
+missing lock in `OwnerReauthenticationChallenge.RecordFailedAttempt`/`RecordSuccessfulVerification`
+(the same class of bug ADR 0003 fixed in stage 02's `Order`/`Position`), and a test-double bug in
+`InMemorySecretVault.RetrieveAsync` where a ternary's implicit `byte[]` → `ReadOnlyMemory<byte>`
+conversion silently turned "missing key" into "present but empty". See ADR 0005 for details.
+
 ### Added — Stage 03: Configuration and Policy Engine
 
 - `TradingBot.Domain.Configuration`: `OperatingMode` (the mandatory Simulation → ... → Capped
