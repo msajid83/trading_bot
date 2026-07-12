@@ -2,12 +2,14 @@ using System.ComponentModel;
 using System.Globalization;
 using System.Security;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging;
 using Serilog;
 using Serilog.Events;
 using Serilog.Formatting.Compact;
 using TradingBot.Application.Account;
 using TradingBot.Application.Diagnostics;
 using TradingBot.Application.Exchange;
+using TradingBot.Application.Execution;
 using TradingBot.Application.MarketData;
 using TradingBot.Application.Persistence;
 using TradingBot.Application.Security;
@@ -157,6 +159,25 @@ builder.Services.AddSingleton<IReadinessCheck, AccountPermissionReadinessCheck>(
 builder.Services.AddSingleton<IKlineHistoryClient, BinanceKlineHistoryClient>();
 builder.Services.AddSingleton(CandleEngineOptions.Default);
 builder.Services.AddSingleton<CandleEngine>();
+
+// Stage 25: order execution against Binance Spot Testnet only. This is a deliberately separate
+// HttpClient/options/executor from the mainnet wiring above — BinanceRestClientOptions.Testnet
+// points exclusively at https://testnet.binance.vision, uses its own credential pair
+// (BinanceTestnetApiCredentialReader) read from the same DPAPI vault, and no production
+// order-placement client is registered anywhere in this file, per the master prompt's "do not
+// enable unrestricted live trading" rule.
+BinanceRestClientOptions binanceTestnetOptions = BinanceRestClientOptions.Testnet;
+var binanceTestnetHttpClient = new HttpClient { Timeout = binanceTestnetOptions.RequestTimeout };
+
+builder.Services.AddSingleton<IOrderGatewayClient>(sp =>
+{
+    var testnetExecutor = new ResilientHttpRequestExecutor(
+        binanceTestnetHttpClient, sp.GetRequiredService<TimeProvider>(), new RateLimitUsageTracker(),
+        sp.GetRequiredService<ILoggerFactory>().CreateLogger<ResilientHttpRequestExecutor>(), binanceTestnetOptions);
+    return new BinanceTestnetOrderGatewayClient(
+        testnetExecutor, binanceTestnetOptions, sp.GetRequiredService<ISecretVault>(), sp.GetRequiredService<TimeProvider>());
+});
+builder.Services.AddSingleton<OrderExecutionCoordinator>();
 
 builder.Services.AddHostedService<Worker>();
 builder.Services.AddHostedService<IpcHealthHostedService>();

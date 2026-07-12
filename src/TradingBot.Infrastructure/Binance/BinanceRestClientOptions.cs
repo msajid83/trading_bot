@@ -37,4 +37,20 @@ public sealed class BinanceRestClientOptions
         MaxRetryDelay = TimeSpan.FromSeconds(10),
         ListenKeyKeepAliveInterval = TimeSpan.FromMinutes(30),
     };
+
+    /// <summary>Binance Spot Testnet — a separate deployment with its own accounts, credentials,
+    /// and market data, entirely isolated from <see cref="Default"/>'s production host. Stage 25's
+    /// order-execution wiring uses exclusively this instance; no production order-placement
+    /// configuration exists anywhere in this codebase, per the master prompt's "do not enable
+    /// unrestricted live trading" rule.</summary>
+    public static BinanceRestClientOptions Testnet { get; } = new()
+    {
+        BaseUrl = "https://testnet.binance.vision",
+        WebSocketBaseUrl = "wss://testnet.binance.vision",
+        RequestTimeout = TimeSpan.FromSeconds(10),
+        MaxAttempts = 4,
+        BaseRetryDelay = TimeSpan.FromMilliseconds(500),
+        MaxRetryDelay = TimeSpan.FromSeconds(10),
+        ListenKeyKeepAliveInterval = TimeSpan.FromMinutes(30),
+    };
 }

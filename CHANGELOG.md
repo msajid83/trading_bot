@@ -5,6 +5,45 @@ All notable changes to this project are documented in this file. Format follows
 
 ## [Unreleased]
 
+### Added — Stage 25: Order Execution State Machine, Testnet
+
+- `Application.Execution.OrderExecutionCoordinator` — drives `Orders.Order` (stage 2) against a
+  real exchange for the first time: `SubmitAsync` builds and submits an order for an already-
+  `Approved` `TradeIntent`, `CancelAsync` requests cancellation, and `ApplyOrderUpdate` reactively
+  reconciles partial/full fills and terminal status from the stage 10 user-data stream's
+  `OrderUpdateEvent`.
+- Unknown-state resolution: an ambiguous submission/cancellation failure (the resilient executor
+  exhausted retries without a definitive response) is never guessed at — the coordinator queries
+  the exchange by the order's own deterministic client id and reconciles to whatever it finds
+  (accepted after all, or genuinely never received), leaving the order `Submitted` only if that
+  resolution query is itself still ambiguous.
+- `Domain.ValueObjects.ClientOrderId.FromTradeIntent(TradeIntentId, attempt)` — a deterministic
+  idempotency-key factory alongside the existing random `NewId()`; the same intent/attempt pair
+  always produces the same id, which is what makes unknown-state resolution's exchange query
+  meaningful.
+- New `Application.Execution` port: `IOrderGatewayClient` (`PlaceOrderAsync`/`TryGetOrderAsync`/
+  `CancelOrderAsync`), `OrderPlacementRequest`, `ExchangeOrderAck`, `ExchangeOrderFill`,
+  `OrderRejectedException` — kept entirely separate from `Account.IAccountClient`, whose own
+  contract is deliberately read-only.
+- `Infrastructure.Binance.BinanceTestnetOrderGatewayClient` — the only implementation of
+  `IOrderGatewayClient` in this codebase, wired exclusively against
+  `BinanceRestClientOptions.Testnet` (new: `https://testnet.binance.vision`) with its own dedicated
+  vault credential pair (`BinanceTestnetApiCredentialReader`). No production order-placement client
+  is registered anywhere — per the master prompt's "do not enable unrestricted live trading" rule,
+  there is no code path in this codebase to a real order today.
+- Market and limit order workflows, correct time-in-force wire mapping (GTC/IOC/FOK, omitted
+  entirely for market orders per Binance's own contract), and definite-rejection handling (a
+  parsed Binance error code/message transitions the order to `Rejected`, distinct from an ambiguous
+  failure).
+- `Program.cs`: a second, independently-configured `HttpClient`/`ResilientHttpRequestExecutor`
+  pair for testnet order execution, entirely separate from the existing mainnet wiring.
+- 37 new tests across three projects (`ClientOrderIdTests` extended, new
+  `BinanceTestnetOrderGatewayClientTests`, new `OrderExecutionCoordinatorTests`) covering
+  submission, deterministic ids, rejection, all three unknown-state-resolution outcomes,
+  cancellation, reactive fill reconciliation, and concurrent submission. Full solution: 1340 tests
+  passing, 0 warnings, 0 errors.
+- ADR 0026 (order execution state machine, testnet).
+
 ### Added — Stage 24: Loss, Drawdown, and Circuit Breakers
 
 - `Domain.CircuitBreakers.CircuitBreakerEngine` — evaluates realized trading performance against
