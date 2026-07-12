@@ -5,6 +5,27 @@ All notable changes to this project are documented in this file. Format follows
 
 ## [Unreleased]
 
+### Added — Stage 20: Breakout and Momentum Strategies
+
+- `Domain.Strategies.BreakoutMomentum`: `BreakoutMomentumStrategy` — the third concrete
+  `IStrategy`, trying three entry triggers in priority order (Retest, then Breakout, then
+  Momentum) behind shared gates: regime eligibility (`MarketRegime.Breakout`/`Trending`, minimum
+  confidence), compression (`Indicators.DonchianChannel` width measured over a window prior to the
+  recent move, at or below a configurable ATR multiple), volume (latest bar vs. a recent average),
+  and relative strength (`Indicators.RelativeStrengthIndex` confirming direction). False-breakout
+  control and setup expiry are both answered by one careful re-derivation of whether a
+  `PriceAction.BreakoutDetector` breakout's confirmation window has genuinely elapsed within the
+  given series — never trusting `IsConfirmed` at face value for a breakout too recent to have been
+  properly tested. `BreakoutMomentumTradePlan` captures the per-trade plan, folded into the
+  resulting `TradeIntent`'s rationale.
+- No changes to `StrategyContext` or any other stage 12-19 type.
+- No Application/Infrastructure/Persistence/Contracts/Service/Desktop changes.
+- 16 new Domain tests across 2 test files, including hand-derived candle fixtures for all three
+  trigger types (with the breakout-confirmation bar-index arithmetic worked out by hand before
+  writing the fixtures) and a genuine sign-then-lifecycle integration test. Full solution: 1190
+  tests passing, 0 warnings, 0 errors.
+- ADR 0021 (breakout and momentum strategies).
+
 ### Added — Stage 19: Range Mean Reversion Strategy
 
 - `Domain.Strategies.RangeMeanReversion`: `RangeMeanReversionStrategy` — the second concrete
