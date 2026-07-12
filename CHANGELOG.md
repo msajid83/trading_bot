@@ -5,6 +5,35 @@ All notable changes to this project are documented in this file. Format follows
 
 ## [Unreleased]
 
+### Added — Stage 23: Position Sizing and Exposure Engine
+
+- `Domain.Sizing.PositionSizingEngine` — determines the final executable quantity for a
+  risk-approved `TradeIntent`. Computes a starting quantity from exactly one of four named
+  methods (Fixed, EquityPercent, FixedFractional, Volatility), then runs every method's result
+  through one universal pipeline: never exceed the strategy's own requested quantity, respect
+  `Configuration.SafetyCeilings`/`TradingPolicy` notional caps, respect portfolio/symbol/
+  quote-asset/correlation exposure headroom, respect the concurrent-open-position limit, and round
+  to the exchange's own lot-size/notional filters.
+- New `Domain.Sizing` types: `PositionSizingMethod`, `PositionSizingParameters` (per-method tuning
+  plus four independently optional exposure limits), `ExistingExposure` (an open position's
+  notional exposure in a caller-normalized reference currency), `PositionSizingContext`,
+  `PositionSizingResult` (final quantity or rejection, plus an ordered `LimitingFactors` list for
+  explainability).
+- Fixed-fractional and volatility sizing reuse `TradeIntent.StopLossPrice` (added stage 22) and
+  `TradingPolicy.RiskPerTradePercent` respectively — no duplicated risk-percent configuration.
+- The concurrent-position limit only blocks genuinely new symbols; adding to an already-open
+  position in the same symbol never counts against it.
+- No Application/Infrastructure/Persistence/Contracts/Service/Desktop changes — this stage
+  delivers the sizing engine as a pure `TradingBot.Domain` component, matching stage 22's scope
+  shape; live equity/exposure data wiring is deferred to a future Application-layer caller.
+- 25 new Domain tests (`PositionSizingEngineTests`) covering one case per sizing method, one
+  failure case per missing-input scenario, exposure-limit capping and headroom-exhausted
+  rejection, the new-symbol-vs-existing-symbol concurrent-position distinction, exchange lot-size
+  rounding (catching and fixing a real bug: the engine was reporting a rounding explanation even
+  when the lot-size step was unrestricted and nothing changed), a recovery test, and a 50-way
+  concurrent determinism test. Full solution: 1281 tests passing, 0 warnings, 0 errors.
+- ADR 0024 (position sizing and exposure engine).
+
 ### Added — Stage 22: Pre-Trade Risk Engine
 
 - `Domain.Risk.PreTradeRiskEngine` — the concrete implementation of the master prompt's "the risk
