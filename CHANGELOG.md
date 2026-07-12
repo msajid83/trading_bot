@@ -5,6 +5,33 @@ All notable changes to this project are documented in this file. Format follows
 
 ## [Unreleased]
 
+### Added — Stage 21: Scalping and DCA Strategies, Disabled by Default
+
+- `Domain.Strategies.Scalping.ScalpingStrategy` and `Domain.Strategies.DollarCostAveraging.
+  DollarCostAveragingStrategy` — the fourth and fifth concrete `IStrategy` implementations, both
+  **disabled by default**: `Evaluate`'s very first check is a required-off `Boolean` parameter
+  (`EnableScalping`/`EnableDca`) that must be explicitly set to `true` before any other logic runs,
+  reusing stage 17's existing parameter-schema-with-defaults mechanism rather than adding new
+  manifest-level machinery.
+- `ScalpingStrategy`: bounded, short-horizon RSI mean reversion gated by latency (max data age),
+  data quality (`MarketRegime.Abnormal` veto), real cost (`Microstructure.SpreadCalculator` on the
+  new order-book context, not an assumed basis-points figure), liquidity (top-of-book volume), and
+  a tight ATR-bounded stop/target with position size hard-capped regardless of the requested
+  quantity.
+- `DollarCostAveragingStrategy`: a planned, fixed-interval/fixed-quantity accumulation schedule
+  derived purely from candle count (`candles.Count % IntervalBars`), capped by `MaxPlannedEntries`.
+  Anti-martingale is structural, not just tested — `StrategyContext` carries no position/fill/P&L
+  data anywhere, so there is no information from which the strategy could compute a loss-reactive,
+  escalating size in the first place.
+- `Domain.Strategies.StrategyContext` gains two new optional fields, `Bids`/`Asks`
+  (`MarketData.OrderBookLevel` snapshots) — the third additive, backward-compatible extension since
+  stage 17; the full existing suite was re-run unchanged before adding new tests.
+- No Application/Infrastructure/Persistence/Contracts/Service/Desktop changes.
+- 27 new Domain tests across 4 test files, including explicit "disabled by default with no
+  override" tests for both strategies and a direct anti-martingale assertion comparing two DCA
+  rungs' quantities for exact equality. Full solution: 1217 tests passing, 0 warnings, 0 errors.
+- ADR 0022 (scalping and DCA strategies, disabled by default).
+
 ### Added — Stage 20: Breakout and Momentum Strategies
 
 - `Domain.Strategies.BreakoutMomentum`: `BreakoutMomentumStrategy` — the third concrete

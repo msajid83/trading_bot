@@ -1,4 +1,5 @@
 using TradingBot.Domain.Candles;
+using TradingBot.Domain.MarketData;
 using TradingBot.Domain.Primitives;
 using TradingBot.Domain.Regime;
 using TradingBot.Domain.Signals;
@@ -25,6 +26,12 @@ namespace TradingBot.Domain.Strategies;
 /// "confirmation unavailable," not silently skip the check. Added after stage 17 as a
 /// backward-compatible optional trailing parameter — every existing positional construction still
 /// compiles unchanged.
+///
+/// <c>Bids</c>/<c>Asks</c> carry an optional order-book snapshot (best-price-first, matching
+/// <c>MarketData.OrderBook.Bids</c>/<c>Asks</c>'s own convention), for strategies that need real
+/// cost/liquidity data — e.g. stage 21's scalping strategy computes actual spread via
+/// <c>Microstructure.SpreadCalculator</c> rather than an assumed cost. Added after stage 18 as two
+/// more backward-compatible optional trailing parameters.
 /// </summary>
 public sealed record StrategyContext(
     Symbol Symbol,
@@ -34,4 +41,6 @@ public sealed record StrategyContext(
     MarketRegimeClassification? Regime,
     IReadOnlyDictionary<string, string> ParameterValues,
     Instant EvaluatedAtUtc,
-    IReadOnlyList<Candle>? HigherTimeframeCandles = null);
+    IReadOnlyList<Candle>? HigherTimeframeCandles = null,
+    IReadOnlyList<OrderBookLevel>? Bids = null,
+    IReadOnlyList<OrderBookLevel>? Asks = null);
