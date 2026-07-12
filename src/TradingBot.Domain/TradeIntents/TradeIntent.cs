@@ -40,7 +40,9 @@ public sealed class TradeIntent : StateMachineEntity<TradeIntentState>
         Quantity requestedQuantity,
         Price? referencePrice,
         string rationale,
-        Instant createdAtUtc)
+        Instant createdAtUtc,
+        Price? stopLossPrice,
+        Price? takeProfitPrice)
         : base(TradeIntentState.Proposed, Transitions)
     {
         Id = id;
@@ -51,6 +53,8 @@ public sealed class TradeIntent : StateMachineEntity<TradeIntentState>
         ReferencePrice = referencePrice;
         Rationale = rationale;
         CreatedAtUtc = createdAtUtc;
+        StopLossPrice = stopLossPrice;
+        TakeProfitPrice = takeProfitPrice;
     }
 
     public TradeIntentId Id { get; }
@@ -77,6 +81,17 @@ public sealed class TradeIntent : StateMachineEntity<TradeIntentState>
 
     public Instant CreatedAtUtc { get; }
 
+    /// <summary>The strategy's proposed protective stop, if it computed one. Populated by every
+    /// directional strategy that has a defined risk boundary; the pre-trade risk engine (stage 22)
+    /// requires this (alongside <see cref="TakeProfitPrice"/>) to evaluate its reward-to-risk and
+    /// expected net edge checks — a <see langword="null"/> value fails those checks closed rather
+    /// than being silently skipped.</summary>
+    public Price? StopLossPrice { get; }
+
+    /// <summary>The strategy's proposed profit target, if it computed one. See
+    /// <see cref="StopLossPrice"/>.</summary>
+    public Price? TakeProfitPrice { get; }
+
     public static TradeIntent Create(
         string strategyName,
         Symbol symbol,
@@ -84,7 +99,9 @@ public sealed class TradeIntent : StateMachineEntity<TradeIntentState>
         Quantity requestedQuantity,
         string rationale,
         Instant createdAtUtc,
-        Price? referencePrice = null)
+        Price? referencePrice = null,
+        Price? stopLossPrice = null,
+        Price? takeProfitPrice = null)
     {
         Guard.AgainstNullOrWhiteSpace(strategyName, nameof(strategyName));
         Guard.AgainstNullOrWhiteSpace(rationale, nameof(rationale));
@@ -97,7 +114,9 @@ public sealed class TradeIntent : StateMachineEntity<TradeIntentState>
             requestedQuantity,
             referencePrice,
             rationale,
-            createdAtUtc);
+            createdAtUtc,
+            stopLossPrice,
+            takeProfitPrice);
     }
 
     public void SubmitForRiskEvaluation(Instant occurredAtUtc) =>

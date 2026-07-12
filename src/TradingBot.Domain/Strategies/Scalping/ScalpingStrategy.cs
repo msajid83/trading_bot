@@ -79,9 +79,12 @@ public sealed class ScalpingStrategy : IStrategy
         decimal maxPositionQuantity = StrategyParameterReader.GetDecimal(context.ParameterValues, Manifest.ParameterSchema, "MaxPositionQuantity");
         Quantity quantity = Quantity.Create(Math.Min(requestedQuantity, maxPositionQuantity));
         Price referencePrice = Price.Create(plan.EntryReferencePrice);
+        Price stopLossPrice = Price.Create(plan.StopLossPrice);
+        Price takeProfitPrice = Price.Create(plan.TakeProfitPrice);
 
         TradeIntent intent = TradeIntent.Create(
-            Manifest.Name, context.Symbol, plan.Side, quantity, plan.Rationale, context.EvaluatedAtUtc, referencePrice);
+            Manifest.Name, context.Symbol, plan.Side, quantity, plan.Rationale, context.EvaluatedAtUtc,
+            referencePrice, stopLossPrice, takeProfitPrice);
 
         return [intent];
     }

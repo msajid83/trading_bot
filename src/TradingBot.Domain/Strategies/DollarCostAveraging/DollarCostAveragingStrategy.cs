@@ -31,6 +31,8 @@ public sealed class DollarCostAveragingStrategy : IStrategy
         StrategyParameterDefinition.Create("MaxPlannedEntries", StrategyParameterType.WholeNumber, required: false, defaultValue: "5", minValue: 1m, maxValue: 1000m),
         StrategyParameterDefinition.Create("EntryQuantity", StrategyParameterType.Number, required: false, defaultValue: "1", minValue: 0.00000001m, maxValue: 1000000000m),
         StrategyParameterDefinition.Create("MaxSpreadBasisPoints", StrategyParameterType.Number, required: false, defaultValue: "20", minValue: 0m, maxValue: 10000m),
+        StrategyParameterDefinition.Create("StopLossPercent", StrategyParameterType.Number, required: false, defaultValue: "8", minValue: 0.01m, maxValue: 100m),
+        StrategyParameterDefinition.Create("TakeProfitPercent", StrategyParameterType.Number, required: false, defaultValue: "15", minValue: 0.01m, maxValue: 1000m),
     ];
 
     public StrategyManifest Manifest { get; } = StrategyManifest.CreateUnsigned(
@@ -58,9 +60,12 @@ public sealed class DollarCostAveragingStrategy : IStrategy
 
         Quantity quantity = Quantity.Create(plan.Quantity);
         Price referencePrice = Price.Create(plan.EntryReferencePrice);
+        Price stopLossPrice = Price.Create(plan.StopLossPrice);
+        Price takeProfitPrice = Price.Create(plan.TakeProfitPrice);
 
         TradeIntent intent = TradeIntent.Create(
-            Manifest.Name, context.Symbol, TradeSide.Buy, quantity, plan.Rationale, context.EvaluatedAtUtc, referencePrice);
+            Manifest.Name, context.Symbol, TradeSide.Buy, quantity, plan.Rationale, context.EvaluatedAtUtc,
+            referencePrice, stopLossPrice, takeProfitPrice);
 
         return [intent];
     }
@@ -106,10 +111,16 @@ public sealed class DollarCostAveragingStrategy : IStrategy
         decimal entryQuantity = StrategyParameterReader.GetDecimal(context.ParameterValues, Manifest.ParameterSchema, "EntryQuantity");
         decimal entry = context.Candles[^1].Close;
 
+        decimal stopLossPercent = StrategyParameterReader.GetDecimal(context.ParameterValues, Manifest.ParameterSchema, "StopLossPercent");
+        decimal takeProfitPercent = StrategyParameterReader.GetDecimal(context.ParameterValues, Manifest.ParameterSchema, "TakeProfitPercent");
+        decimal stop = entry * (1m - (stopLossPercent / 100m));
+        decimal target = entry * (1m + (takeProfitPercent / 100m));
+
         string rationale =
             $"Planned DCA entry {entryNumber} of {maxPlannedEntries} (every {intervalBars} bars), fixed quantity {entryQuantity} " +
-            $"(anti-martingale: size never increases with entry count). Entry price {entry}.";
+            $"(anti-martingale: size never increases with entry count). Entry price {entry}, fixed stop {stop} (-{stopLossPercent}%), " +
+            $"fixed target {target} (+{takeProfitPercent}%).";
 
-        return new DollarCostAveragingTradePlan(entry, entryQuantity, entryNumber, maxPlannedEntries, rationale);
+        return new DollarCostAveragingTradePlan(entry, entryQuantity, entryNumber, maxPlannedEntries, stop, target, rationale);
     }
 }

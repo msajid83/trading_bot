@@ -8,4 +8,10 @@ namespace TradingBot.Domain.Strategies.DollarCostAveraging;
 /// losing rungs. That absence is the anti-martingale guarantee, not a check to remember to run.
 /// </summary>
 public sealed record DollarCostAveragingTradePlan(
-    decimal EntryReferencePrice, decimal Quantity, int EntryNumber, int MaxPlannedEntries, string Rationale);
+    decimal EntryReferencePrice,
+    decimal Quantity,
+    int EntryNumber,
+    int MaxPlannedEntries,
+    decimal StopLossPrice,
+    decimal TakeProfitPrice,
+    string Rationale);

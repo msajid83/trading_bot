@@ -80,9 +80,12 @@ public sealed class BreakoutMomentumStrategy : IStrategy
 
         Quantity quantity = Quantity.Create(StrategyParameterReader.GetDecimal(context.ParameterValues, Manifest.ParameterSchema, "RequestedQuantity"));
         Price referencePrice = Price.Create(plan.EntryReferencePrice);
+        Price stopLossPrice = Price.Create(plan.StopLossPrice);
+        Price takeProfitPrice = Price.Create(plan.TakeProfitPrice);
 
         TradeIntent intent = TradeIntent.Create(
-            Manifest.Name, context.Symbol, plan.Side, quantity, plan.Rationale, context.EvaluatedAtUtc, referencePrice);
+            Manifest.Name, context.Symbol, plan.Side, quantity, plan.Rationale, context.EvaluatedAtUtc,
+            referencePrice, stopLossPrice, takeProfitPrice);
 
         return [intent];
     }

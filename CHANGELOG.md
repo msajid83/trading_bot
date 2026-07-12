@@ -5,6 +5,43 @@ All notable changes to this project are documented in this file. Format follows
 
 ## [Unreleased]
 
+### Added — Stage 22: Pre-Trade Risk Engine
+
+- `Domain.Risk.PreTradeRiskEngine` — the concrete implementation of the master prompt's "the risk
+  engine is final authority for every order" rule. `Evaluate` runs all twelve named checks
+  (readiness, freshness, filters, balance, notional, spread, slippage, reward-to-risk, expected net
+  edge, duplicate, schedule, volatility) unconditionally on every call, collecting every failure
+  rather than stopping at the first — the same discipline `Configuration.TradingPolicy.Validate`
+  already used. Drives `TradeIntent`'s own lifecycle (`SubmitForRiskEvaluation` then
+  `Approve`/`Reject`), so the intent's append-only transition history is itself the audit trail.
+- New `Domain.Risk` types: `PreTradeRiskCheckKind`, `RiskCheckOutcome`, `TradingBlackoutWindow`,
+  `TradingSchedule` (permissive-by-default UTC blackout windows), `PreTradeRiskParameters`
+  (configurable thresholds with conservative defaults), `PreTradeRiskContext` (the full input
+  surface, every optional field failing its owning check closed when absent), and
+  `PreTradeRiskEvaluation` (final decision plus all twelve per-check outcomes).
+- `RiskRejectionReason` (stage 2) extended with 10 new members (`InvalidOrderParameters` through
+  `DataUnavailable`) for check categories that didn't already have a matching reason.
+- `TradeIntents.TradeIntent.Create` gains two new optional trailing parameters,
+  `stopLossPrice`/`takeProfitPrice` — backward compatible with every existing call site. Four
+  directional strategies (`TrendFollowing`, `RangeMeanReversion`, `BreakoutMomentum`, `Scalping`)
+  now pass their already-computed stop/target through; `DollarCostAveragingStrategy` gains
+  `StopLossPercent`/`TakeProfitPercent` parameters (fixed, per-rung, non-reactive — does not reopen
+  the anti-martingale guarantee from ADR 0022) so its intents carry a real risk boundary too.
+- The risk engine independently recomputes expected net edge from the intent's own stop/target and
+  its own cost model (measured spread plus twice the account's taker commission) rather than
+  trusting a strategy's self-reported figure — "final authority" means the engine's own math gates
+  the trade.
+- No Application/Infrastructure/Persistence/Contracts/Service/Desktop changes — this stage delivers
+  the decision engine as a pure `TradingBot.Domain` component; live-data wiring into the engine is
+  deferred to the Application-layer evaluation service a future stage builds around it.
+- 40 new Domain tests (`PreTradeRiskEngineTests`, `TradingScheduleTests`) covering the normal
+  all-pass path, an exact reward-to-risk boundary, one failure test per check category, duplicate
+  position/intent detection, schedule blackout windows, volatility regime gradations, TradeIntent
+  lifecycle integration (including a rejection-then-manual-override-attempt recovery test and a
+  double-evaluation fail-closed test), and a 50-way concurrent evaluation test. Full solution: 1256
+  tests passing, 0 warnings, 0 errors.
+- ADR 0023 (pre-trade risk engine).
+
 ### Added — Stage 21: Scalping and DCA Strategies, Disabled by Default
 
 - `Domain.Strategies.Scalping.ScalpingStrategy` and `Domain.Strategies.DollarCostAveraging.
