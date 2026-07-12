@@ -5,6 +5,42 @@ All notable changes to this project are documented in this file. Format follows
 
 ## [Unreleased]
 
+### Added — Stage 27: Reconciliation, Restart, and Manual Trade Detection
+
+- `Domain.Reconciliation.ReconciliationEngine` — compares this platform's own tracked orders/
+  positions against exchange-reported state and produces one `ReconciliationMismatch` per
+  discrepancy, built on "exchange authority": every auto-resolvable `ReconciliationAction`
+  (`UpdateLocalOrderStatus`, `RecordExternalTrade`, `AdjustPositionCostBasis`) updates *local*
+  state to match the exchange, never the reverse.
+- External/manual trade detection: an exchange order with no matching local `Orders.Order` (by
+  client order id) is recorded as `TradeSource.External`; if it affects a tracked position, its
+  cost-basis impact is computed automatically.
+- `Domain.Reconciliation.CostBasisReconciler.ApplyExternalFill` — previews the corrected
+  quantity/average-entry-price/realized-PnL for a position after merging one external fill,
+  mirroring `Positions.Position.Increase`/`Reduce`'s own arithmetic exactly (verified by direct
+  cross-check tests) rather than an independently-derived formula. A fill large enough to flip a
+  position's direction is refused, surfaced as requiring manual review instead of guessed at.
+- Crash recovery: `ReconciliationContext.PreviousShutdownWasUnclean` — finally a consumer for
+  `Bot.StartupMarker.DetermineIfPreviousShutdownWasUnclean` (computed since stage 5, unused until
+  now) — escalates *any* mismatch found during a startup reconciliation pass to
+  `ReconciliationReport.SystemHaltRequired`, even an otherwise auto-resolvable one, so trading
+  cannot silently resume on state that survived a crash without an operator confirming it first.
+- When a halt is required and a `Safety.SafetyStateMachine` is supplied, the engine halts it via
+  the pre-existing `SafetyTrigger.UnresolvedReconciliationMismatch` (stage 2, unused until now),
+  guarded by `CanTransitionTo` — the third stage (after 24 and 26) to follow this precedent.
+- New types: `TradeSource`, `MismatchKind`, `ReconciliationAction`, `PositionCostBasisAdjustment`,
+  `ReconciliationMismatch`, `ReconciliationContext`, `ReconciliationReport`.
+- No Application/Infrastructure/Persistence/Contracts/Service/Desktop changes — this stage
+  delivers the reconciliation/detection logic as pure `TradingBot.Domain` components; fetching
+  live exchange state and running this on a startup/continuous schedule is a future Application/
+  Service-layer concern.
+- 26 new Domain tests (`ReconciliationEngineTests`, `CostBasisReconcilerTests`) covering every
+  mismatch category, crash-recovery escalation (with/without an unclean shutdown, and outside a
+  startup pass), live `SafetyStateMachine` integration, a detect-then-correct-then-clean recovery
+  sequence, a 50-way concurrency test, and cost-basis cross-validation against `Position.Increase`/
+  `Reduce`'s real results. Full solution: 1397 tests passing, 0 warnings, 0 errors.
+- ADR 0028 (reconciliation, restart, and manual trade detection).
+
 ### Added — Stage 26: Position Management, Protective Exits
 
 - `Domain.PositionManagement.ProtectiveExitTracker` — a mutable, lock-protected, per-position
