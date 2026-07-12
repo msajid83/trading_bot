@@ -5,6 +5,44 @@ All notable changes to this project are documented in this file. Format follows
 
 ## [Unreleased]
 
+### Added — Stage 29: Walk-Forward, Stress, and Overfitting Analysis
+
+- `Domain.Validation.WalkForwardEngine` — partitions a candle series into sequential, non-
+  overlapping folds and runs `Backtesting.BacktestEngine.Run` independently on each one (every fold
+  starts from the same initial equity, never chained), producing a `WalkForwardResult` with a
+  stability score (fraction of folds that were individually profitable), an aggregate win rate, and
+  the single worst per-fold drawdown. "Out-of-sample" here means temporally disjoint folds a fixed-
+  parameter strategy was not tuned on — this codebase has no parameter-fitting optimizer yet, so the
+  classic "fit on in-sample, test on out-of-sample" definition is deliberately not claimed; see ADR
+  0030 for the full reasoning.
+- `Domain.Validation.MonteCarloEngine` — bootstrap-resamples a completed backtest's per-trade
+  realized PnL sequence to estimate the distribution of outcomes, reporting P5/P50/P95 final equity
+  and max drawdown. The one deliberately stochastic engine in the platform; a caller-supplied seed
+  makes every call fully reproducible.
+- `Domain.Validation.SensitivityAnalyzer` — perturbs one numeric strategy parameter by a configured
+  fraction and re-runs the backtest, reporting the resulting change in final equity. A strategy
+  whose result swings sharply for a small parameter nudge is a classic overfitting signature.
+- `Domain.Validation.RegimeAttributionAnalyzer` — groups a backtest's closed trades by the
+  `Regime.MarketRegime` active at each trade's exit time (via a caller-supplied regime-by-timestamp
+  map), aggregating trade count, total realized PnL, and win rate per regime.
+- `Domain.Validation.StressTestEngine` — re-runs a backtest once per `StressScenario`, each pairing
+  a worsened `SimulatedExecutionConfig` with an optional multiplicative price shock applied to every
+  candle's OHLC, to measure how much a strategy degrades under adverse execution and/or price
+  conditions.
+- `Domain.Validation.PromotionGate` — evaluates a `WalkForwardResult` against configurable
+  `PromotionCriteria` thresholds (min folds, min stability score, min aggregate win rate, max worst
+  drawdown), collecting every failing criterion rather than stopping at the first. Advisory only: it
+  returns a pass/fail verdict with reasons and never itself changes `Configuration.OperatingMode` —
+  advancing a strategy through the mandated rollout sequence remains a deliberate, human-gated
+  decision for whatever layer consumes this result.
+- No changes to any stage 2-28 type; no Application/Infrastructure/Persistence/Contracts/Service/
+  Desktop changes — this stage delivers the validation suite as pure `TradingBot.Domain` components
+  layered entirely on top of stage 28's `BacktestEngine`.
+- 53 new Domain tests across six files, one per engine, covering normal, boundary, failure,
+  concurrency, and reproducibility/recovery scenarios with hand-verified expected values throughout.
+  Full solution: 1463 tests passing, 0 warnings, 0 errors.
+- ADR 0030 (walk-forward, stress, and overfitting analysis).
+
 ### Added — Stage 28: Backtesting Engine
 
 - `Domain.Backtesting.BacktestEngine` — deterministic, event-driven replay of one strategy against
