@@ -5,6 +5,60 @@ All notable changes to this project are documented in this file. Format follows
 
 ## [Unreleased]
 
+### Added — Stage 07: Logging, Health, and Diagnostics
+
+- Structured logging via Serilog, wired in `TradingBot.Service.Program.cs`: console sink
+  (human-readable), rolling daily JSON file sink under `%LOCALAPPDATA%\TradingBot\logs`, and a
+  Windows Event Log sink (Warning+) that gracefully falls back to file/console-only if the
+  process isn't elevated and the event source doesn't already exist yet.
+- `Infrastructure.Diagnostics.Logging.RedactingEnricher` + `SensitiveDataRedactor`: name-based
+  (not value-shape-based, to avoid false positives on the audit chain's own hash fields)
+  redaction of any log property that looks like it could hold a credential, running before every
+  sink so it happens in exactly one place.
+- `Domain.Primitives.CorrelationId`, `Application.Diagnostics.ICorrelationIdAccessor` /
+  `Infrastructure.Diagnostics.AsyncLocalCorrelationIdAccessor`, and
+  `Infrastructure.Diagnostics.Logging.CorrelationIdEnricher`: an `AsyncLocal`-backed ambient
+  scope tagging every log line with a correlation ID. `Worker` pushes one per bot-state
+  transition; `IpcHealthHostedService` pushes the client-supplied ID from
+  `HealthStatusRequest.CorrelationId` and echoes it back on `HealthStatusResponse.CorrelationId`.
+- `Domain.Diagnostics`: `ReadinessStatus`/`ReadinessCheckResult`/`ReadinessReport`,
+  `LivenessStatus`, `ResourceSnapshot`, `DiagnosticsManifest`.
+  `Application.Diagnostics.ReadinessService` aggregates `IReadinessCheck` implementations
+  (`Persistence.Diagnostics.DatabaseReadinessCheck`,
+  `Infrastructure.Diagnostics.DiskSpaceReadinessCheck`) into one report, converting any check
+  that throws into an Unhealthy result rather than propagating.
+  `Application.Diagnostics.HeartbeatTracker` (fed by `Worker`'s heartbeat loop) answers liveness
+  queries independently of the bot state machine. `HealthStatusResponse` now reports `IsLive`,
+  `IsReady`, and per-check `ReadinessChecks` alongside the existing `IsHealthy`.
+- `Infrastructure.Diagnostics.ProcessResourceMonitor`: CPU usage (average since process start,
+  from a single synchronous read — no background sampling loop), working-set memory, and
+  disk free/total space. `Worker` samples every 30th heartbeat tick and caches the result in
+  `Application.Diagnostics.ResourceSnapshotTracker`; `HealthStatusResponse` reports
+  `CpuUsagePercent`/`WorkingSetBytes`/`DiskFreeBytes`/`DiskTotalBytes`.
+- `Application.Diagnostics.DiagnosticsManifestBuilder` +
+  `Infrastructure.Diagnostics.DiagnosticsBundleWriter`: composes readiness, liveness, resource
+  usage, recent startup-marker history (`IStartupMarkerRepository.GetRecentAsync`, new this
+  stage), and recent audit entries into a `manifest.json`, zipped together with the current log
+  files, into a single archive an operator can hand to support — built and fully tested, not yet
+  wired to a Desktop-triggered export (deferred to stage 33's command/control surface per ADR
+  0006's existing IPC-scope boundary).
+- `MainViewModel`/`MainWindow.xaml` (Desktop) bind the new health fields (Live, Ready, CPU usage,
+  working set, disk free), extending stage 05's minimal health display.
+- 40 new Domain tests, 18 new Application tests, 35 new Infrastructure tests, 6 new/updated
+  Persistence tests, plus updated Contracts/Desktop test fixtures for the extended IPC DTOs. Full
+  solution: 444 tests passing, 0 warnings, 0 errors.
+- ADR 0008 (logging, health, and diagnostics), including a direct-clock-read bug caught in
+  `ProcessResourceMonitor` (the same class of bug ADR 0006 fixed once already for
+  `IpcHealthHostedService`'s uptime) and a record-equality trap in an existing IPC round-trip test
+  once `HealthStatusResponse` grew a list-typed property.
+
+Manually verified end to end: the built Service emits structured JSON logs to file and
+human-readable logs to console; correctly falls back off the Windows Event Log sink when not
+running elevated; answers a real IPC health query with a correctly echoed correlation ID,
+`IsLive: true`, `IsReady: true`, two Healthy readiness checks with real free-disk-space figures,
+and non-zero CPU/working-set readings; and logs a structured resource snapshot roughly every 30
+seconds.
+
 ### Added — Stage 06: Persistence, Audit, and Migrations
 
 - `TradingBot.Persistence` (new project): `TradingBotDbContext` (EF Core + SQLite),

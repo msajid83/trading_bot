@@ -18,4 +18,9 @@ public interface IStartupMarkerRepository
 
     /// <summary><see langword="null"/> if this is the very first run ever recorded.</summary>
     public Task<StartupMarker?> GetMostRecentAsync(CancellationToken cancellationToken);
+
+    /// <summary>The most recent <paramref name="count"/> runs, newest first. Feeds the startup
+    /// history shown in a diagnostics bundle; returns fewer than <paramref name="count"/> if the
+    /// service has not run that many times yet.</summary>
+    public Task<IReadOnlyList<StartupMarker>> GetRecentAsync(int count, CancellationToken cancellationToken);
 }

@@ -13,6 +13,9 @@
 
   <ItemGroup>
     <PackageReference Include="System.Security.Cryptography.ProtectedData" />
+    <!-- Log redaction/correlation enrichers plug into Serilog's pipeline (Core only — sinks and
+         host wiring are the composition root's job, in TradingBot.Service). -->
+    <PackageReference Include="Serilog" />
   </ItemGroup>
 
   <ItemGroup>

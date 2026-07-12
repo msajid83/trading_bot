@@ -61,4 +61,14 @@ public static class Guard
 
         return value;
     }
+
+    public static Guid AgainstEmptyGuid(Guid value, string paramName)
+    {
+        if (value == Guid.Empty)
+        {
+            throw new ArgumentException("Value must not be an empty GUID.", paramName);
+        }
+
+        return value;
+    }
 }

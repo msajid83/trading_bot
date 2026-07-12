@@ -22,6 +22,14 @@ public sealed class HealthIpcClientServerTests
         RecoveredFromUncleanShutdown = false,
         ServiceVersion = "1.0.0-test",
         TimestampUtc = DateTimeOffset.UtcNow,
+        CorrelationId = Guid.NewGuid(),
+        IsLive = true,
+        IsReady = true,
+        ReadinessChecks = [],
+        CpuUsagePercent = 1.5,
+        WorkingSetBytes = 100_000_000,
+        DiskFreeBytes = 10_000_000_000,
+        DiskTotalBytes = 500_000_000_000,
     };
 
     [Fact]
@@ -36,7 +44,11 @@ public sealed class HealthIpcClientServerTests
         var client = new HealthIpcClient(pipeName);
         HealthStatusResponse actual = await client.GetHealthStatusAsync(TimeSpan.FromSeconds(5), CancellationToken.None);
 
-        actual.Should().Be(expected);
+        // BeEquivalentTo (not Be): the record's default equality does reference, not element-wise,
+        // comparison for the ReadinessChecks list property, so two structurally identical but
+        // separately-instantiated responses (one built in-test, one round-tripped through JSON)
+        // would otherwise never compare equal.
+        actual.Should().BeEquivalentTo(expected);
         await serverCts.CancelAsync();
         await AwaitServerShutdownAsync(serverTask);
     }

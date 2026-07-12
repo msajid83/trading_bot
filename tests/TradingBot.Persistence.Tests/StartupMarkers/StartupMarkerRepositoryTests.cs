@@ -105,6 +105,59 @@ public sealed class StartupMarkerRepositoryTests : IDisposable
         (await context.StartupMarkers.CountAsync()).Should().Be(3);
     }
 
+    [Fact]
+    public async Task GetRecentAsync_WithNoMarkersYet_ReturnsEmpty()
+    {
+        var repository = new StartupMarkerRepository(_contextFactory);
+
+        (await repository.GetRecentAsync(5, CancellationToken.None)).Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task GetRecentAsync_ReturnsNewestFirst()
+    {
+        var repository = new StartupMarkerRepository(_contextFactory);
+        Instant earlier = Instant.FromUtc(new DateTimeOffset(2026, 1, 1, 0, 0, 0, TimeSpan.Zero));
+        Instant later = Instant.FromUtc(new DateTimeOffset(2026, 1, 2, 0, 0, 0, TimeSpan.Zero));
+        StartupMarker olderRun = StartupMarker.CreateForStartup(earlier, "1.0.0");
+        StartupMarker newerRun = StartupMarker.CreateForStartup(later, "1.0.1");
+        await repository.AppendAsync(olderRun, CancellationToken.None);
+        await repository.AppendAsync(newerRun, CancellationToken.None);
+
+        IReadOnlyList<StartupMarker> recent = await repository.GetRecentAsync(5, CancellationToken.None);
+
+        recent.Should().HaveCount(2);
+        recent[0].Id.Should().Be(newerRun.Id);
+        recent[1].Id.Should().Be(olderRun.Id);
+    }
+
+    [Fact]
+    public async Task GetRecentAsync_WithFewerMarkersThanRequested_ReturnsAllOfThem()
+    {
+        var repository = new StartupMarkerRepository(_contextFactory);
+        await repository.AppendAsync(StartupMarker.CreateForStartup(Now(), "1.0.0"), CancellationToken.None);
+
+        IReadOnlyList<StartupMarker> recent = await repository.GetRecentAsync(5, CancellationToken.None);
+
+        recent.Should().HaveCount(1);
+    }
+
+    [Fact]
+    public async Task GetRecentAsync_WithMoreMarkersThanRequested_ReturnsOnlyTheRequestedCount()
+    {
+        var repository = new StartupMarkerRepository(_contextFactory);
+        for (int i = 0; i < 5; i++)
+        {
+            await repository.AppendAsync(
+                StartupMarker.CreateForStartup(Instant.FromUtc(DateTimeOffset.UtcNow.AddSeconds(i)), $"1.0.{i}"),
+                CancellationToken.None);
+        }
+
+        IReadOnlyList<StartupMarker> recent = await repository.GetRecentAsync(2, CancellationToken.None);
+
+        recent.Should().HaveCount(2);
+    }
+
     public void Dispose()
     {
         SqliteConnection.ClearAllPools();

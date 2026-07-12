@@ -15,6 +15,14 @@ public sealed class MainViewModelTests
         RecoveredFromUncleanShutdown = false,
         ServiceVersion = "1.0.0",
         TimestampUtc = DateTimeOffset.UtcNow,
+        CorrelationId = Guid.NewGuid(),
+        IsLive = true,
+        IsReady = true,
+        ReadinessChecks = [],
+        CpuUsagePercent = 2.5,
+        WorkingSetBytes = 50_000_000,
+        DiskFreeBytes = 20_000_000_000,
+        DiskTotalBytes = 500_000_000_000,
     };
 
     [Fact]
@@ -39,6 +47,11 @@ public sealed class MainViewModelTests
         sut.IsHealthy.Should().BeTrue();
         sut.RecoveredFromUncleanShutdown.Should().BeFalse();
         sut.LastUpdatedUtc.Should().NotBeNull();
+        sut.IsLive.Should().BeTrue();
+        sut.IsReady.Should().BeTrue();
+        sut.CpuUsagePercent.Should().Be(2.5);
+        sut.WorkingSetBytes.Should().Be(50_000_000);
+        sut.DiskFreeBytes.Should().Be(20_000_000_000);
     }
 
     [Theory]
@@ -53,6 +66,9 @@ public sealed class MainViewModelTests
         sut.ConnectionStatus.Should().StartWith("Disconnected");
         sut.BotState.Should().BeNull();
         sut.IsHealthy.Should().BeNull();
+        sut.IsLive.Should().BeNull();
+        sut.IsReady.Should().BeNull();
+        sut.CpuUsagePercent.Should().BeNull();
     }
 
     public static TheoryData<Exception> RecoverableExceptions() => new()

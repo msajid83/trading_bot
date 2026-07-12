@@ -21,6 +21,11 @@ public sealed class MainViewModel : ObservableObject
     private bool? _isHealthy;
     private bool? _recoveredFromUncleanShutdown;
     private DateTimeOffset? _lastUpdatedUtc;
+    private bool? _isLive;
+    private bool? _isReady;
+    private double? _cpuUsagePercent;
+    private long? _workingSetBytes;
+    private long? _diskFreeBytes;
 
     public MainViewModel(IHealthIpcClient healthIpcClient, TimeProvider timeProvider)
     {
@@ -59,6 +64,36 @@ public sealed class MainViewModel : ObservableObject
         private set => SetProperty(ref _lastUpdatedUtc, value);
     }
 
+    public bool? IsLive
+    {
+        get => _isLive;
+        private set => SetProperty(ref _isLive, value);
+    }
+
+    public bool? IsReady
+    {
+        get => _isReady;
+        private set => SetProperty(ref _isReady, value);
+    }
+
+    public double? CpuUsagePercent
+    {
+        get => _cpuUsagePercent;
+        private set => SetProperty(ref _cpuUsagePercent, value);
+    }
+
+    public long? WorkingSetBytes
+    {
+        get => _workingSetBytes;
+        private set => SetProperty(ref _workingSetBytes, value);
+    }
+
+    public long? DiskFreeBytes
+    {
+        get => _diskFreeBytes;
+        private set => SetProperty(ref _diskFreeBytes, value);
+    }
+
     public ICommand RefreshCommand { get; }
 
     public async Task RefreshAsync()
@@ -76,6 +111,11 @@ public sealed class MainViewModel : ObservableObject
             IsHealthy = response.IsHealthy;
             RecoveredFromUncleanShutdown = response.RecoveredFromUncleanShutdown;
             LastUpdatedUtc = _timeProvider.GetUtcNow();
+            IsLive = response.IsLive;
+            IsReady = response.IsReady;
+            CpuUsagePercent = response.CpuUsagePercent;
+            WorkingSetBytes = response.WorkingSetBytes;
+            DiskFreeBytes = response.DiskFreeBytes;
         }
         catch (Exception ex) when (ex is TimeoutException or IOException or UnauthorizedAccessException)
         {
@@ -84,6 +124,11 @@ public sealed class MainViewModel : ObservableObject
             ConnectionStatus = $"Disconnected: {ex.Message}";
             BotState = null;
             IsHealthy = null;
+            IsLive = null;
+            IsReady = null;
+            CpuUsagePercent = null;
+            WorkingSetBytes = null;
+            DiskFreeBytes = null;
         }
     }
 }

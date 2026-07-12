@@ -14,6 +14,11 @@
             <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
             <RowDefinition Height="*" />
         </Grid.RowDefinitions>
 
@@ -35,16 +40,41 @@
         </StackPanel>
 
         <StackPanel Grid.Row="4" Orientation="Horizontal" Margin="0,4">
+            <TextBlock Text="Live: " FontWeight="SemiBold" Width="180" />
+            <TextBlock Text="{Binding IsLive}" />
+        </StackPanel>
+
+        <StackPanel Grid.Row="5" Orientation="Horizontal" Margin="0,4">
+            <TextBlock Text="Ready: " FontWeight="SemiBold" Width="180" />
+            <TextBlock Text="{Binding IsReady}" />
+        </StackPanel>
+
+        <StackPanel Grid.Row="6" Orientation="Horizontal" Margin="0,4">
+            <TextBlock Text="CPU usage: " FontWeight="SemiBold" Width="180" />
+            <TextBlock Text="{Binding CpuUsagePercent, StringFormat={}{0:0.##}%}" />
+        </StackPanel>
+
+        <StackPanel Grid.Row="7" Orientation="Horizontal" Margin="0,4">
+            <TextBlock Text="Working set (bytes): " FontWeight="SemiBold" Width="180" />
+            <TextBlock Text="{Binding WorkingSetBytes}" />
+        </StackPanel>
+
+        <StackPanel Grid.Row="8" Orientation="Horizontal" Margin="0,4">
+            <TextBlock Text="Disk free (bytes): " FontWeight="SemiBold" Width="180" />
+            <TextBlock Text="{Binding DiskFreeBytes}" />
+        </StackPanel>
+
+        <StackPanel Grid.Row="9" Orientation="Horizontal" Margin="0,4">
             <TextBlock Text="Recovered from unclean shutdown: " FontWeight="SemiBold" Width="180" />
             <TextBlock Text="{Binding RecoveredFromUncleanShutdown}" />
         </StackPanel>
 
-        <StackPanel Grid.Row="5" Orientation="Horizontal" Margin="0,4,0,16">
+        <StackPanel Grid.Row="10" Orientation="Horizontal" Margin="0,4,0,16">
             <TextBlock Text="Last updated (UTC): " FontWeight="SemiBold" Width="180" />
             <TextBlock Text="{Binding LastUpdatedUtc}" />
         </StackPanel>
 
-        <Button Grid.Row="6" Content="Refresh" Command="{Binding RefreshCommand}"
+        <Button Grid.Row="11" Content="Refresh" Command="{Binding RefreshCommand}"
                 HorizontalAlignment="Left" Padding="16,6" VerticalAlignment="Top" />
     </Grid>
 </Window>

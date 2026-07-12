@@ -11,6 +11,9 @@
     <PackageReference Include="Microsoft.NET.Test.Sdk" />
     <PackageReference Include="xunit" />
     <PackageReference Include="xunit.runner.visualstudio" />
+    <!-- Constructs real Serilog.Events.LogEvent instances to test the redaction/correlation
+         enrichers against the actual Serilog pipeline, not a hand-rolled substitute. -->
+    <PackageReference Include="Serilog" />
   </ItemGroup>
 
   <ItemGroup>

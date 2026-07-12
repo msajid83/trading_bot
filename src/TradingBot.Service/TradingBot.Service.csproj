@@ -8,9 +8,17 @@
   <ItemGroup>
     <PackageReference Include="Microsoft.Extensions.Hosting" />
     <PackageReference Include="Microsoft.Extensions.Hosting.WindowsServices" />
-    <!-- Program.cs constructs PooledDbContextFactory<TradingBotDbContext> and applies
-         migrations directly at startup, ahead of the DI container's own lifetime. -->
+    <!-- Program.cs constructs TradingBotDbContextFactory and applies migrations directly at
+         startup, ahead of the DI container's own lifetime. -->
     <PackageReference Include="Microsoft.EntityFrameworkCore.Sqlite" />
+    <!-- Structured logging composition root: sinks (console/file/Windows Event Log) and the
+         generic-host integration live here; enrichers (redaction, correlation ID) are shared,
+         framework-referencing Infrastructure types. -->
+    <PackageReference Include="Serilog.Extensions.Hosting" />
+    <PackageReference Include="Serilog.Sinks.Console" />
+    <PackageReference Include="Serilog.Sinks.File" />
+    <PackageReference Include="Serilog.Sinks.EventLog" />
+    <PackageReference Include="Serilog.Formatting.Compact" />
   </ItemGroup>
 
   <ItemGroup>

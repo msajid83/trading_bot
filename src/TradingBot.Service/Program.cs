@@ -1,11 +1,21 @@
+using System.ComponentModel;
+using System.Globalization;
+using System.Security;
 using Microsoft.EntityFrameworkCore;
+using Serilog;
+using Serilog.Events;
+using Serilog.Formatting.Compact;
+using TradingBot.Application.Diagnostics;
 using TradingBot.Application.Persistence;
 using TradingBot.Contracts.Process;
 using TradingBot.Domain.Bot;
 using TradingBot.Domain.Primitives;
+using TradingBot.Infrastructure.Diagnostics;
+using TradingBot.Infrastructure.Diagnostics.Logging;
 using TradingBot.Persistence;
 using TradingBot.Persistence.Audit;
 using TradingBot.Persistence.Backup;
+using TradingBot.Persistence.Diagnostics;
 using TradingBot.Persistence.Options;
 using TradingBot.Persistence.StartupMarkers;
 using TradingBot.Service;
@@ -29,6 +39,25 @@ TimeProvider timeProvider = TimeProvider.System;
 Instant startedAtUtc = Instant.FromUtc(timeProvider.GetUtcNow());
 
 PersistenceOptions persistenceOptions = PersistenceOptions.Default;
+
+string appDataDirectory = Path.Combine(
+    Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "TradingBot");
+string logDirectory = Path.Combine(appDataDirectory, "logs");
+string diagnosticsDirectory = Path.Combine(appDataDirectory, "diagnostics");
+Directory.CreateDirectory(logDirectory);
+
+// Shared with the DI container below so Worker/IpcHealthHostedService push scopes onto the exact
+// accessor instance CorrelationIdEnricher reads from.
+var correlationIdAccessor = new AsyncLocalCorrelationIdAccessor();
+
+Log.Logger = CreateLogger(includeEventLog: true);
+
+var builder = Host.CreateApplicationBuilder(args);
+builder.Logging.ClearProviders();
+builder.Logging.AddSerilog(dispose: true);
+
+builder.Services.AddWindowsService(options => options.ServiceName = "TradingBot");
+
 DbContextOptions<TradingBotDbContext> dbContextOptions = new DbContextOptionsBuilder<TradingBotDbContext>()
     .UseSqlite(persistenceOptions.ConnectionString)
     .Options;
@@ -55,8 +84,8 @@ await startupMarkerRepository.AppendAsync(startupMarker, CancellationToken.None)
 
 var botStateMachine = BotStateMachine.CreateInitializing(startedAtUtc);
 
-var builder = Host.CreateApplicationBuilder(args);
-builder.Services.AddWindowsService(options => options.ServiceName = "TradingBot");
+// Below this threshold DiskSpaceReadinessCheck reports Unhealthy; below twice this, Degraded.
+const long minimumFreeDiskBytes = 500L * 1024 * 1024;
 
 builder.Services.AddSingleton(timeProvider);
 builder.Services.AddSingleton(botStateMachine);
@@ -68,8 +97,59 @@ builder.Services.AddSingleton<IStartupMarkerRepository>(startupMarkerRepository)
 builder.Services.AddSingleton<IAuditLogRepository>(auditLogRepository);
 builder.Services.AddSingleton<SqliteBackupService>();
 
+builder.Services.AddSingleton<ICorrelationIdAccessor>(correlationIdAccessor);
+builder.Services.AddSingleton<HeartbeatTracker>();
+builder.Services.AddSingleton<ResourceSnapshotTracker>();
+builder.Services.AddSingleton<IResourceMonitor>(new ProcessResourceMonitor(persistenceOptions.DatabasePath));
+builder.Services.AddSingleton<IReadinessCheck, DatabaseReadinessCheck>();
+builder.Services.AddSingleton<IReadinessCheck>(
+    new DiskSpaceReadinessCheck(persistenceOptions.DatabasePath, minimumFreeDiskBytes));
+builder.Services.AddSingleton<ReadinessService>();
+builder.Services.AddSingleton<DiagnosticsManifestBuilder>();
+builder.Services.AddSingleton<IDiagnosticsBundleWriter>(new DiagnosticsBundleWriter(logDirectory, diagnosticsDirectory));
+
 builder.Services.AddHostedService<Worker>();
 builder.Services.AddHostedService<IpcHealthHostedService>();
 
 var host = builder.Build();
 await host.RunAsync().ConfigureAwait(false);
+
+// Windows Event Log source creation (manageEventSource: true) requires administrator rights the
+// first time a given source name is used; normally the stage 40 installer pre-creates it while
+// elevated. If this process isn't elevated and the source doesn't exist yet, CreateLogger() below
+// throws while materializing the EventLog sink — caught here so a diagnostics nicety can never
+// take down the whole Service; file and console logging still capture everything regardless.
+Serilog.ILogger CreateLogger(bool includeEventLog)
+{
+    try
+    {
+        return BuildLoggerConfiguration(includeEventLog).CreateLogger();
+    }
+    catch (Exception ex) when (includeEventLog && ex is SecurityException or UnauthorizedAccessException or Win32Exception)
+    {
+        Console.Error.WriteLine(
+            $"Windows Event Log sink unavailable (source creation requires admin rights on first run): {ex.Message}");
+        return BuildLoggerConfiguration(includeEventLog: false).CreateLogger();
+    }
+}
+
+LoggerConfiguration BuildLoggerConfiguration(bool includeEventLog)
+{
+    LoggerConfiguration configuration = new LoggerConfiguration()
+        .MinimumLevel.Information()
+        .Enrich.FromLogContext()
+        .Enrich.With(new CorrelationIdEnricher(correlationIdAccessor))
+        .Enrich.With<RedactingEnricher>()
+        .WriteTo.Console(formatProvider: CultureInfo.InvariantCulture)
+        .WriteTo.File(
+            new CompactJsonFormatter(),
+            Path.Combine(logDirectory, "tradingbot-.log"),
+            rollingInterval: RollingInterval.Day,
+            retainedFileCountLimit: 31);
+
+    return includeEventLog
+        ? configuration.WriteTo.EventLog(
+            "TradingBot", manageEventSource: true, restrictedToMinimumLevel: LogEventLevel.Warning,
+            formatProvider: CultureInfo.InvariantCulture)
+        : configuration;
+}

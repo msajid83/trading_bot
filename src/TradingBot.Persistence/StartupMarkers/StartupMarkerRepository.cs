@@ -52,6 +52,19 @@ public sealed class StartupMarkerRepository(IDbContextFactory<TradingBotDbContex
         return row is null ? null : ToDomain(row);
     }
 
+    public async Task<IReadOnlyList<StartupMarker>> GetRecentAsync(int count, CancellationToken cancellationToken)
+    {
+        await using TradingBotDbContext context = await contextFactory.CreateDbContextAsync(cancellationToken).ConfigureAwait(false);
+
+        // Same SQLite ORDER BY DateTimeOffset limitation as GetMostRecentAsync above.
+        List<StartupMarkerRow> rows = await context.StartupMarkers
+            .AsNoTracking()
+            .ToListAsync(cancellationToken)
+            .ConfigureAwait(false);
+
+        return [.. rows.OrderByDescending(r => r.StartedAtUtc).Take(count).Select(ToDomain)];
+    }
+
     private static StartupMarker ToDomain(StartupMarkerRow row) => StartupMarker.Reconstitute(
         row.Id,
         Instant.FromUtc(row.StartedAtUtc),

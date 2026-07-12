@@ -1,6 +1,11 @@
 namespace TradingBot.Contracts.Ipc;
 
-/// <summary>Empty request: "what is your current health?" Carries no fields today, but is a
-/// real message type (not just a signal byte) so future stages can add filtering/options
-/// without changing the wire shape from a bare marker to a structured message.</summary>
-public sealed record HealthStatusRequest;
+/// <summary>"What is your current health?" Carries a client-generated correlation ID (echoed
+/// back verbatim on <see cref="HealthStatusResponse.CorrelationId"/>) so the caller can tie its
+/// own log lines to the exact server-side log lines produced while answering this specific
+/// request — a plain <see cref="Guid"/>, not the Domain <c>CorrelationId</c> value object, since
+/// Contracts must stay free of any Domain/Application dependency (see ADR 0001/0006).</summary>
+public sealed record HealthStatusRequest
+{
+    public Guid CorrelationId { get; init; } = Guid.NewGuid();
+}
