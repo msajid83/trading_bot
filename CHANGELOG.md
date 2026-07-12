@@ -5,6 +5,46 @@ All notable changes to this project are documented in this file. Format follows
 
 ## [Unreleased]
 
+### Added — Stage 30: Paper Trading and Shadow Mode
+
+- `Domain.PaperTrading.PaperTradingEngine` — live-data simulated execution: processes one
+  newly-closed candle at a time (`ProcessBar`) rather than replaying a pre-loaded historical
+  array, mirroring stage 28's `BacktestEngine.Run` loop one iteration at a time. Every fill/fee/
+  exit calculation is delegated to the same `Backtesting.ExecutionSimulator`,
+  `Sizing.PositionSizingEngine`, `CircuitBreakers.CircuitBreakerEngine`, and
+  `PositionManagement.ProtectiveExitTracker` already built in stages 23/24/26/28 — no formula is
+  duplicated, only the incremental orchestration sequence is written independently. A stateful,
+  lock-guarded class (following the `MarketRegimeTracker`/`ProtectiveExitTracker` precedent), not
+  a pure function, since genuinely incremental live processing needs to remember state across
+  calls.
+- `Domain.PaperTrading.SimulatedLedger`/`SimulatedLedgerSnapshot` — a standalone simulated cash/
+  trade/equity ledger, structurally separate from any real account/balance type (no reference
+  anywhere to `Account.AccountSnapshot` or `Persistence`); reuses `Backtesting.BacktestTrade` and
+  `Backtesting.EquityCurvePoint` directly rather than duplicating equivalent shapes.
+- `Domain.PaperTrading.ShadowDecisionEngine`/`ShadowDecisionRecord` — shadow-mode decisioning:
+  runs a `TradeIntent` through the real `Risk.PreTradeRiskEngine` and `Sizing.PositionSizingEngine`
+  pipeline (deliberately *not* bypassed, unlike `BacktestEngine`/`PaperTradingEngine`, since shadow
+  mode's whole purpose is proving that pipeline behaves correctly against live conditions before a
+  strategy is trusted with real capital) and records the verdict plus an optional hypothetical
+  fill price. Never constructs an `Orders.Order`, never calls
+  `Application.Execution.IOrderGatewayClient`, never touches a ledger — a read-only record for an
+  operator to review.
+- No-live-order guarantee: neither engine references any order-gateway or exchange-facing type;
+  combined with `TradingBot.Domain` having zero `ProjectReference`s to Infrastructure/Application
+  (unchanged since stage 28, enforced by `TradingBot.ArchitectureTests`), neither can place a live
+  order even if misused.
+- No changes to any stage 2-29 type; no Application/Infrastructure/Persistence/Contracts/Service/
+  Desktop changes — this stage delivers paper trading and shadow-mode decisioning as pure
+  `TradingBot.Domain` components. Streaming real live candles into `PaperTradingEngine` and wiring
+  `ShadowDecisionEngine` to a live account/order-book snapshot are future Application-layer
+  concerns.
+- 25 new Domain tests across three files (`SimulatedLedgerTests`, `PaperTradingEngineTests`,
+  `ShadowDecisionEngineTests`) covering normal, boundary, failure, concurrency, and recovery
+  scenarios with hand-verified expected values; `PaperTradingEngineTests` mirrors
+  `BacktestEngineTests`' own scenarios bar-for-bar to prove the incremental and batch paths agree.
+  Full solution: 1488 tests passing, 0 warnings, 0 errors.
+- ADR 0031 (paper trading and shadow mode).
+
 ### Added — Stage 29: Walk-Forward, Stress, and Overfitting Analysis
 
 - `Domain.Validation.WalkForwardEngine` — partitions a candle series into sequential, non-
