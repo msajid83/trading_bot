@@ -8,4 +8,11 @@
     <ProjectReference Include="..\TradingBot.Domain\TradingBot.Domain.csproj" />
   </ItemGroup>
 
+  <ItemGroup>
+    <!-- ILogger<T> abstraction only (stage 11, CandleEngine), resolved via DI to whatever
+         provider the Service composition root wired up (Serilog) — Application stays decoupled
+         from that choice, the same rationale ADR 0009 used to add this to Infrastructure. -->
+    <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" />
+  </ItemGroup>
+
 </Project>

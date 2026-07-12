@@ -151,6 +151,13 @@ builder.Services.AddSingleton<IUserDataStreamClient, BinanceUserDataStreamClient
 builder.Services.AddSingleton<UserDataEventDeduplicator>();
 builder.Services.AddSingleton<IReadinessCheck, AccountPermissionReadinessCheck>();
 
+// Ready for later stages (strategies, indicators) to consume via CandleEngine.RunAsync; nothing
+// auto-subscribes at startup, matching the same "registered but dormant until called" pattern
+// already used above for IMarketDataStreamClient.
+builder.Services.AddSingleton<IKlineHistoryClient, BinanceKlineHistoryClient>();
+builder.Services.AddSingleton(CandleEngineOptions.Default);
+builder.Services.AddSingleton<CandleEngine>();
+
 builder.Services.AddHostedService<Worker>();
 builder.Services.AddHostedService<IpcHealthHostedService>();
 

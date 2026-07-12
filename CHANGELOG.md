@@ -5,6 +5,36 @@ All notable changes to this project are documented in this file. Format follows
 
 ## [Unreleased]
 
+### Added — Stage 11: Market Data Normalization and Candle Engine
+
+- `Domain.Candles`: `Candle` (this platform's own OHLCV aggregate, deliberately distinct from
+  `MarketData.KlineEvent`'s raw Binance wire representation), `CandleSeries` (mutable,
+  lock-protected — mirrors `OrderBook`'s concurrency pattern — with epoch-aligned bucketing,
+  bounded retention, strict trade-ordering enforcement, and REST-warm-up seeding),
+  `CandleApplyResult`, `SymbolQuarantineState` (reuses stage 04's `OwnerReauthenticationChallenge`
+  "N consecutive failures locks out, never auto-clears" shape for market-data quality), and
+  `OutOfOrderTradeException`.
+- `Domain.MarketData` addition: `NormalizedTrade`; `KlineInterval` gained
+  `TryGetFixedDuration(out TimeSpan)`, explicitly returning `false` for month intervals rather than
+  approximating a 30-day bucket.
+- `Application.MarketData`: `IKlineHistoryClient` port, `TradeNormalizer` (maps `TradeEvent`/
+  `AggregateTradeEvent` to `NormalizedTrade`, `null` for other event kinds), `CandleUpdate`,
+  `CandleEngineOptions`, and `CandleEngine` — orchestrates per-symbol, multi-timeframe candle
+  building end to end: REST warm-up (non-fatal on failure), a drop-oldest bounded-channel buffer so
+  a slow consumer can never stall the upstream WebSocket read loop, strict ordering validation, and
+  fail-closed symbol quarantine after repeated data-quality failures. Subscribes only to
+  `MarketDataStreamKind.AggregateTrade` to avoid double-counting fills across streams.
+- `TradingBot.Application.csproj` references `Microsoft.Extensions.Logging.Abstractions` for the
+  first time (previously Infrastructure-only), needed by `CandleEngine`'s structured logging.
+- `Infrastructure.Binance`: `BinanceKlineHistoryClient` (implements `IKlineHistoryClient` against
+  `GET /api/v3/klines`, parsing the positional array-of-arrays response the same way stage 9 parsed
+  depth levels).
+- `Service/Program.cs` registers `IKlineHistoryClient`/`CandleEngineOptions`/`CandleEngine`; nothing
+  auto-subscribes at startup, matching the existing "registered but dormant until called" pattern.
+- 47 new Domain tests, 12 new Application tests, 5 new Infrastructure tests. Full solution: 778
+  tests passing, 0 warnings, 0 errors.
+- ADR 0012 (market data normalization and candle engine).
+
 ### Added — Stage 10: Binance Private Account and User Data
 
 - `Domain.Account`: `AccountBalance`, `AccountPermissions` (the exchange-*verified* permission

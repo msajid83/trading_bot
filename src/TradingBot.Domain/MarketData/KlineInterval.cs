@@ -36,6 +36,33 @@ public readonly partial record struct KlineInterval
 
     public override string ToString() => Value;
 
+    /// <summary>
+    /// Resolves this interval to a fixed <see cref="TimeSpan"/> for candle-bucket arithmetic —
+    /// true for every unit except month ("M"), which has no fixed length (28-31 days) and
+    /// therefore cannot be bucketed by simple epoch-aligned division the way every other unit
+    /// can. Returns <see langword="false"/> for month rather than an approximate duration: a
+    /// wrong-but-plausible 30-day bucket would silently misalign monthly candles, which is worse
+    /// than the candle engine (<c>Application.MarketData.CandleEngine</c>) explicitly not
+    /// supporting month intervals yet.
+    /// </summary>
+    public bool TryGetFixedDuration(out TimeSpan duration)
+    {
+        char unit = Value[^1];
+        int count = int.Parse(Value[..^1], System.Globalization.CultureInfo.InvariantCulture);
+
+        duration = unit switch
+        {
+            's' => TimeSpan.FromSeconds(count),
+            'm' => TimeSpan.FromMinutes(count),
+            'h' => TimeSpan.FromHours(count),
+            'd' => TimeSpan.FromDays(count),
+            'w' => TimeSpan.FromDays(count * 7),
+            _ => TimeSpan.Zero,
+        };
+
+        return duration > TimeSpan.Zero;
+    }
+
     [GeneratedRegex("^[0-9]+[smhdwM]$")]
     private static partial Regex IntervalPattern();
 }
