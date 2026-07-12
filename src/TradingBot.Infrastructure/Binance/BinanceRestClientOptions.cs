@@ -22,6 +22,11 @@ public sealed class BinanceRestClientOptions
 
     public required TimeSpan MaxRetryDelay { get; init; }
 
+    /// <summary>How often the user-data stream client re-sends <c>PUT /api/v3/userDataStream</c>
+    /// to keep the listen key alive. Binance expires an unrefreshed listen key after 60 minutes;
+    /// this must be comfortably under that.</summary>
+    public required TimeSpan ListenKeyKeepAliveInterval { get; init; }
+
     public static BinanceRestClientOptions Default { get; } = new()
     {
         BaseUrl = "https://api.binance.com",
@@ -30,5 +35,6 @@ public sealed class BinanceRestClientOptions
         MaxAttempts = 4,
         BaseRetryDelay = TimeSpan.FromMilliseconds(500),
         MaxRetryDelay = TimeSpan.FromSeconds(10),
+        ListenKeyKeepAliveInterval = TimeSpan.FromMinutes(30),
     };
 }

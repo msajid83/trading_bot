@@ -5,6 +5,49 @@ All notable changes to this project are documented in this file. Format follows
 
 ## [Unreleased]
 
+### Added — Stage 10: Binance Private Account and User Data
+
+- `Domain.Account`: `AccountBalance`, `AccountPermissions` (the exchange-*verified* permission
+  facts, distinct from stage 04's `SecretDescriptor.DeclaredPermissions`), `AccountSnapshot`,
+  `ExchangeOrderStatus`/`ExchangeOrderType` (open, exchange-reported vocabulary — wider than
+  `Orders.OrderType`, which stays narrow for this platform's own order construction),
+  `OrderRecord`, `TradeRecord`, and a sealed `UserDataEvent` hierarchy (`AccountUpdateEvent`,
+  `OrderUpdateEvent`, `BalanceUpdateEvent`).
+- `Application.Account`: `IAccountClient`/`IUserDataStreamClient` ports (read-only — no order
+  placement/cancellation exists on either), `UserDataEventDeduplicator` (structural-equality-based,
+  since user-data events carry no sequence number to detect a gap with), and
+  `AccountCredentialsNotConfiguredException`.
+- `Infrastructure.Binance`: `BinanceRequestSigner` (HMAC-SHA256 request signing),
+  `BinanceApiCredentialReader` (vault key convention, reusing stage 04's `ISecretVault`),
+  `BinanceAccountClient` (signed `GET /api/v3/account`, `/openOrders`, `/allOrders`, `/myTrades`,
+  reusing stage 08's `ResilientHttpRequestExecutor` unchanged), `BinanceUserDataMessageParser`
+  (internal, deterministically unit tested per event kind), `BinanceUserDataStreamClient`
+  (listen-key lifecycle: obtain, keepalive every `ListenKeyKeepAliveInterval`, fresh key on every
+  reconnect), and `AccountPermissionReadinessCheck` — the first point this platform verifies,
+  against the real exchange, that a vaulted API key has no withdrawal permission, reporting
+  **Unhealthy** (the strongest signal available) if it ever does.
+- `Service/Program.cs` registers `ISecretVault`/`DpapiSecretVault` (stage 04's vault, wired to a
+  Service-side consumer for the first time) plus the new account/user-data ports and readiness
+  check; nothing places an order or subscribes to a live stream automatically.
+- **No real-network tests against Binance's private/signed endpoints** — a deliberate, documented
+  scope boundary: this environment has no real API credentials and entering financial-account
+  secrets into an automated session isn't something this platform's operating rules permit.
+  Coverage instead comes from the signing algorithm cross-checked against an independently
+  computed HMAC-SHA256 digest, DTO mapping/signed-request-construction tests against a scripted
+  `FakeHttpMessageHandler` with realistic Binance response shapes, and deterministic message-parser
+  tests per user-data event kind.
+- 52 new Domain tests, 7 new Application tests, 33 new Infrastructure tests. Full solution: 716
+  tests passing, 0 warnings, 0 errors.
+- ADR 0011 (Binance private account and user data), including a real `System.Text.Json`
+  property-name collision caught by the very first fixture-based test run: a computed convenience
+  property collided with its own backing wire field under the `Web` naming policy, fixed with
+  `[JsonIgnore]`.
+
+Manually verified: the built Service starts cleanly with the new registrations, and its real IPC
+health response now includes `AccountPermissions: Degraded, "Binance API credentials are not
+configured yet"` — the correct, fail-safe behavior with no credentials present, rather than a
+crash or a false Healthy/Unhealthy reading.
+
 ### Added — Stage 09: Binance Public WebSocket Market Data
 
 - `Domain.MarketData`: sealed `MarketDataEvent` hierarchy (`TradeEvent`, `AggregateTradeEvent`,

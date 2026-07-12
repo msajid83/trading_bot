@@ -5,16 +5,19 @@ using Microsoft.EntityFrameworkCore;
 using Serilog;
 using Serilog.Events;
 using Serilog.Formatting.Compact;
+using TradingBot.Application.Account;
 using TradingBot.Application.Diagnostics;
 using TradingBot.Application.Exchange;
 using TradingBot.Application.MarketData;
 using TradingBot.Application.Persistence;
+using TradingBot.Application.Security;
 using TradingBot.Contracts.Process;
 using TradingBot.Domain.Bot;
 using TradingBot.Domain.Primitives;
 using TradingBot.Infrastructure.Binance;
 using TradingBot.Infrastructure.Diagnostics;
 using TradingBot.Infrastructure.Diagnostics.Logging;
+using TradingBot.Infrastructure.Security;
 using TradingBot.Persistence;
 using TradingBot.Persistence.Audit;
 using TradingBot.Persistence.Backup;
@@ -135,6 +138,18 @@ builder.Services.AddSingleton<IReadinessCheck>(sp => new ExchangeClockDriftReadi
 builder.Services.AddSingleton<IMarketDataStreamClient, BinanceMarketDataWebSocketClient>();
 builder.Services.AddSingleton<IDepthSnapshotClient, BinanceDepthSnapshotClient>();
 builder.Services.AddSingleton<OrderBookSynchronizer>();
+
+// The DPAPI-backed vault (ADR 0005) has existed since stage 04 but had no consumer until this
+// stage's signed Binance calls need one; an operator populates the two credential keys via the
+// existing CredentialVaultService.StoreCredentialAsync (see BinanceApiCredentialReader for the
+// exact vault key names) — no new storage UI/API is added here.
+builder.Services.AddSingleton(SecretVaultOptions.Default);
+builder.Services.AddSingleton<ISecretVault, DpapiSecretVault>();
+
+builder.Services.AddSingleton<IAccountClient, BinanceAccountClient>();
+builder.Services.AddSingleton<IUserDataStreamClient, BinanceUserDataStreamClient>();
+builder.Services.AddSingleton<UserDataEventDeduplicator>();
+builder.Services.AddSingleton<IReadinessCheck, AccountPermissionReadinessCheck>();
 
 builder.Services.AddHostedService<Worker>();
 builder.Services.AddHostedService<IpcHealthHostedService>();

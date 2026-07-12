@@ -15,6 +15,7 @@ public sealed class ResilientHttpRequestExecutorTests
         MaxAttempts = maxAttempts,
         BaseRetryDelay = TimeSpan.FromMilliseconds(1),
         MaxRetryDelay = TimeSpan.FromMilliseconds(5),
+        ListenKeyKeepAliveInterval = TimeSpan.FromMinutes(30),
     };
 
     private static ResilientHttpRequestExecutor CreateSut(

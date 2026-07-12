@@ -23,6 +23,7 @@ public sealed class BinanceMarketDataWebSocketClientTests
         MaxAttempts = 4,
         BaseRetryDelay = TimeSpan.FromMilliseconds(1),
         MaxRetryDelay = TimeSpan.FromMilliseconds(5),
+        ListenKeyKeepAliveInterval = TimeSpan.FromMinutes(30),
     };
 
     [Fact]
