@@ -16,6 +16,15 @@ namespace TradingBot.Domain.Strategies;
 /// Binance client. A strategy plugin compiled only against these contracts has no code path to the
 /// network at all, not merely a convention asking it not to use one. <c>ArchitectureTests</c> pins
 /// this down as an explicit, regression-tested guarantee.
+///
+/// <c>HigherTimeframeCandles</c> carries optional candles from a higher timeframe than
+/// <c>Candles</c>, for strategies that need multi-timeframe confirmation (e.g. stage 18's
+/// trend-following strategy requires a higher timeframe's own trend direction to agree with the
+/// current regime before proposing a trade). <see langword="null"/> when the caller hasn't
+/// supplied one — a strategy requiring multi-timeframe confirmation should treat that as
+/// "confirmation unavailable," not silently skip the check. Added after stage 17 as a
+/// backward-compatible optional trailing parameter — every existing positional construction still
+/// compiles unchanged.
 /// </summary>
 public sealed record StrategyContext(
     Symbol Symbol,
@@ -24,4 +33,5 @@ public sealed record StrategyContext(
     CompositeScore? CompositeScore,
     MarketRegimeClassification? Regime,
     IReadOnlyDictionary<string, string> ParameterValues,
-    Instant EvaluatedAtUtc);
+    Instant EvaluatedAtUtc,
+    IReadOnlyList<Candle>? HigherTimeframeCandles = null);

@@ -5,6 +5,28 @@ All notable changes to this project are documented in this file. Format follows
 
 ## [Unreleased]
 
+### Added — Stage 18: Trend Following Strategy
+
+- `Domain.Strategies.TrendFollowing`: `TrendFollowingStrategy` — the first concrete `IStrategy`
+  implementation, evaluating pullback and continuation entries as two triggers within one strategy
+  (both share identical regime/multi-timeframe/risk gates). Proposes a trade only if all four
+  independent checks pass: regime eligibility (`MarketRegime.Trending`, clear direction, minimum
+  confidence), multi-timeframe confirmation (a higher-timeframe directional read agreeing with the
+  regime), an entry trigger (EMA pullback-and-resume, or a `PriceAction.BreakOfStructureDetector`-
+  confirmed continuation break), and expected net edge (an ATR-based stop/target's reward, net of
+  an assumed round-trip cost, clearing a configurable minimum reward-to-risk ratio). Any failed
+  gate returns no proposal. `TrendFollowingTradePlan` captures the per-trade lifecycle plan
+  (entry/stop/target/cost/edge/R:R), folded into the resulting `TradeIntent`'s rationale.
+- `Domain.Strategies.StrategyContext` (stage 17) gains a new optional `HigherTimeframeCandles`
+  field — an additive, backward-compatible trailing parameter; the full stage-17 test suite was
+  re-run unchanged to confirm compatibility before adding new tests.
+- No Application/Infrastructure/Persistence/Contracts/Service/Desktop changes — no runtime host
+  assembling a live `StrategyContext` exists yet.
+- 15 new Domain tests across 2 test files, including hand-derived pullback/continuation candle
+  fixtures and a genuine sign-then-lifecycle integration test (`StrategyManifestSigner` → `StrategyInstance`
+  Register/Validate/Activate). Full solution: 1160 tests passing, 0 warnings, 0 errors.
+- ADR 0019 (trend following strategy).
+
 ### Added — Stage 17: Strategy Plugin Framework
 
 - `Domain.Strategies`: `IStrategy` (the plugin contract — reads a read-only `StrategyContext`,
