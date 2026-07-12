@@ -5,6 +5,44 @@ All notable changes to this project are documented in this file. Format follows
 
 ## [Unreleased]
 
+### Added — Stage 28: Backtesting Engine
+
+- `Domain.Backtesting.BacktestEngine` — deterministic, event-driven replay of one strategy against
+  one symbol's historical candle series. Integrates `Sizing.PositionSizingEngine`,
+  `CircuitBreakers.CircuitBreakerEngine`, and `PositionManagement.ProtectiveExitTracker` directly
+  (each needs only data a backtest naturally produces); `Risk.PreTradeRiskEngine` is deliberately
+  not part of this pipeline since most of its checks need exchange/account/regime data a backtest
+  has no faithful way to synthesize — a strategy-proposed `TradeIntent` is trusted directly,
+  explicitly safe because backtesting has zero real capital at risk.
+- `Domain.Backtesting.ExecutionSimulator` — deterministic fee/spread/slippage/liquidity formulas
+  with no randomness anywhere, which is what makes reproducibility automatic rather than merely
+  tested: the same candles and config always produce the same fills, no seeded PRNG needed.
+- No look-ahead is structural: at bar `i`, a strategy receives exactly `candles[0..i]` via a
+  freshly-built list each bar — never a reference to the full series. Proved directly by a test
+  that records exactly what a strategy observed at every one of ten bars.
+- Latency (`SimulatedExecutionConfig.LatencyBars`, minimum 1) delays an entry order's fill by a
+  configurable number of bars, priced off that later bar's open; partial fills are constrained by
+  a configurable fraction of each bar's own volume and accumulate correctly across multiple bars
+  until fully filled.
+- Protective exits (stop-loss, trailing, break-even, take-profit, time-stop) are evaluated against
+  each bar's close only, not intrabar high/low — a deliberate, documented simplification avoiding
+  the ambiguity of not knowing which of two intrabar levels was touched first without tick data.
+- New types: `SimulatedExecutionConfig`, `BacktestConfig`, `ExitReason`, `BacktestTrade`,
+  `EquityCurvePoint`, `BacktestResult` (final equity, trade list, equity curve, win rate, total
+  fees, max drawdown).
+- No Application/Infrastructure/Persistence/Contracts/Service/Desktop changes — this stage
+  delivers the backtesting engine as pure `TradingBot.Domain` components; loading real historical
+  candles into a `BacktestConfig` is a future Application-layer concern.
+- 26 new Domain tests (`BacktestEngineTests`, `ExecutionSimulatorTests`) covering the full
+  open-manage-close lifecycle, fees on every fill, latency-delayed fills, multi-bar partial fills,
+  the no-look-ahead proof, circuit-breaker-halted entries, forced end-of-backtest closure, config
+  validation, exact-equality reproducibility, and a 20-way concurrent run test. Test-writing caught
+  and fixed two real bugs: `Order.RecordFill` was called without first transitioning the order
+  through `Accept` (fills are only valid from `Accepted`/`PartiallyFilled`, not `Submitted`), and
+  `BacktestResult.TotalFees` originally summed only exit trades' fees, silently omitting every
+  entry fill's fee. Full solution: 1417 tests passing, 0 warnings, 0 errors.
+- ADR 0029 (backtesting engine).
+
 ### Added — Stage 27: Reconciliation, Restart, and Manual Trade Detection
 
 - `Domain.Reconciliation.ReconciliationEngine` — compares this platform's own tracked orders/
