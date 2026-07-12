@@ -5,6 +5,42 @@ All notable changes to this project are documented in this file. Format follows
 
 ## [Unreleased]
 
+### Added — Stage 26: Position Management, Protective Exits
+
+- `Domain.PositionManagement.ProtectiveExitTracker` — a mutable, lock-protected, per-position
+  entity managing a position's protective exit plan over its lifetime: an initial stop, a
+  favorable-only trailing stop, a one-time break-even move, multi-level partial take-profits, and
+  a time stop. `Evaluate` always resolves to at most one action per call (stop-loss/trailing/
+  break-even outranks take-profit, which outranks the time stop), and dust handling bumps a
+  partial exit up to a full one whenever the configured fraction would leave a remainder below the
+  exchange's minimum tradable quantity.
+- Single-owner exits, structurally: `TryClaimExit`/`ReleaseExit` give at most one caller exclusive
+  rights to act on a fired decision at a time, so two racing evaluators (or a retry racing the
+  original attempt) can never both submit an exit order for the same position.
+- A trailing/break-even stop can only ever move in the protective direction —
+  `ApplyIfMoreFavorable` is the single code path that changes the stored stop, and it rejects any
+  candidate that would loosen protection, the same "structural, not merely tested" guarantee
+  stage 21 established for anti-martingale DCA sizing.
+- `Domain.PositionManagement.ProtectiveCoverageVerifier` — verifies every open position actually
+  has active protective coverage, and (mirroring stage 24's `CircuitBreakerEngine` precedent)
+  actively halts a supplied `Safety.SafetyStateMachine` via the pre-existing
+  `SafetyTrigger.MissingProtectiveOrder` when coverage is missing, guarded by `CanTransitionTo` so
+  an already-Halted machine is never re-triggered.
+- New types: `ExitLevel`, `TrailingStopConfig`, `BreakEvenConfig`, `TimeStopConfig`,
+  `ProtectiveExitPlan`, `ExitActionKind`, `ExitDecision`.
+- No Application/Infrastructure/Persistence/Contracts/Service/Desktop changes — this stage
+  delivers the position-management domain model as pure `TradingBot.Domain` components; wiring a
+  tracker per live position to real price ticks is a future Application-layer concern.
+- 31 new Domain tests (`ProtectiveExitTrackerTests`, `ProtectiveCoverageVerifierTests`) covering
+  long/short stops/targets/trailing/break-even/time-stops, the never-moves-backward trailing
+  guarantee under sequential and concurrent price feeds, dust bump-to-full, a 50-way concurrent
+  single-owner claim race, a claim/release recovery path, and coverage verification with live
+  `SafetyStateMachine` integration. Test-writing caught and fixed a real bug: `ProtectiveExitPlan.Create`
+  incorrectly summed take-profit fractions across levels and rejected valid "take half, then take
+  the rest" plans, since each level's fraction is relative to the quantity remaining when it
+  fires, not the original size. Full solution: 1371 tests passing, 0 warnings, 0 errors.
+- ADR 0027 (position management, protective exits).
+
 ### Added — Stage 25: Order Execution State Machine, Testnet
 
 - `Application.Execution.OrderExecutionCoordinator` — drives `Orders.Order` (stage 2) against a
