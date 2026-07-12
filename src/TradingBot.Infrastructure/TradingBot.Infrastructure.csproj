@@ -16,6 +16,9 @@
     <!-- Log redaction/correlation enrichers plug into Serilog's pipeline (Core only — sinks and
          host wiring are the composition root's job, in TradingBot.Service). -->
     <PackageReference Include="Serilog" />
+    <!-- ILogger<T> abstraction only, resolved via DI to whatever provider the Service
+         composition root wired up (Serilog) — Infrastructure stays decoupled from that choice. -->
+    <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" />
   </ItemGroup>
 
   <ItemGroup>

@@ -6,10 +6,12 @@ using Serilog;
 using Serilog.Events;
 using Serilog.Formatting.Compact;
 using TradingBot.Application.Diagnostics;
+using TradingBot.Application.Exchange;
 using TradingBot.Application.Persistence;
 using TradingBot.Contracts.Process;
 using TradingBot.Domain.Bot;
 using TradingBot.Domain.Primitives;
+using TradingBot.Infrastructure.Binance;
 using TradingBot.Infrastructure.Diagnostics;
 using TradingBot.Infrastructure.Diagnostics.Logging;
 using TradingBot.Persistence;
@@ -87,6 +89,15 @@ var botStateMachine = BotStateMachine.CreateInitializing(startedAtUtc);
 // Below this threshold DiskSpaceReadinessCheck reports Unhealthy; below twice this, Degraded.
 const long minimumFreeDiskBytes = 500L * 1024 * 1024;
 
+// Clock drift thresholds against Binance's server time: 1s is comfortably inside the 5s
+// recvWindow Binance recommends for signed requests (stage 10), so drift approaching that
+// budget is worth flagging as Degraded well before a signed request would actually be rejected.
+const double clockDriftDegradedMilliseconds = 1_000;
+const double clockDriftUnhealthyMilliseconds = 5_000;
+
+BinanceRestClientOptions binanceOptions = BinanceRestClientOptions.Default;
+var binanceHttpClient = new HttpClient { Timeout = binanceOptions.RequestTimeout };
+
 builder.Services.AddSingleton(timeProvider);
 builder.Services.AddSingleton(botStateMachine);
 builder.Services.AddSingleton(startupMarker);
@@ -107,6 +118,15 @@ builder.Services.AddSingleton<IReadinessCheck>(
 builder.Services.AddSingleton<ReadinessService>();
 builder.Services.AddSingleton<DiagnosticsManifestBuilder>();
 builder.Services.AddSingleton<IDiagnosticsBundleWriter>(new DiagnosticsBundleWriter(logDirectory, diagnosticsDirectory));
+
+builder.Services.AddSingleton(binanceOptions);
+builder.Services.AddSingleton(binanceHttpClient);
+builder.Services.AddSingleton<RateLimitUsageTracker>();
+builder.Services.AddSingleton<ResilientHttpRequestExecutor>();
+builder.Services.AddSingleton<IExchangeTimeClient, BinanceExchangeTimeClient>();
+builder.Services.AddSingleton<IExchangeInfoClient, BinanceExchangeInfoClient>();
+builder.Services.AddSingleton<IReadinessCheck>(sp => new ExchangeClockDriftReadinessCheck(
+    sp.GetRequiredService<IExchangeTimeClient>(), clockDriftDegradedMilliseconds, clockDriftUnhealthyMilliseconds));
 
 builder.Services.AddHostedService<Worker>();
 builder.Services.AddHostedService<IpcHealthHostedService>();

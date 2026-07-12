@@ -5,6 +5,40 @@ All notable changes to this project are documented in this file. Format follows
 
 ## [Unreleased]
 
+### Added — Stage 08: Binance Public REST Integration
+
+- `Domain.Exchange`: `SymbolTradingStatus`, `PriceFilter`, `LotSizeFilter`, `NotionalFilter`,
+  `ExchangeSymbolInfo`, `RateLimitRule`, `ExchangeInformation`, `ExchangeTimeSample`,
+  `RateLimitHeaderReading`, `RateLimitUsageSnapshot` — validated value types for Binance's public
+  market/exchange metadata, with symbol status and rate-limit vocabulary kept as validated strings
+  (not closed enums) so an exchange-introduced value is still reported faithfully.
+- `Application.Exchange`: `IExchangeTimeClient`/`IExchangeInfoClient` ports,
+  `ExchangeRequestException`/`ExchangeRateLimitExceededException`, `RateLimitUsageTracker`.
+- `Infrastructure.Binance`: `BinanceRestClientOptions`, `ResilientHttpRequestExecutor`
+  (hand-rolled bounded retry/backoff with jitter, honoring `Retry-After` and Binance's HTTP
+  429/418 rate-limit signals distinctly from generic 5xx errors — every attempt is capped, never
+  retries forever), `BinanceExchangeTimeClient` (`GET /api/v3/time`, NTP-style midpoint drift
+  estimation), `BinanceExchangeInfoClient` (`GET /api/v3/exchangeInfo`, filters parsed by
+  `filterType` so an unrecognized/evolved filter — or an unmappable symbol — is skipped rather
+  than failing the whole response), `ExchangeClockDriftReadinessCheck` (plugs into stage 07's
+  `IReadinessCheck` framework, giving the Operational Safety Policy's "clock drift" pause/halt
+  trigger a real data source for the first time).
+- `Service/Program.cs` wires a dedicated `HttpClient`, the resilient executor, both Binance
+  clients, and the clock-drift readiness check into DI alongside stage 07's other readiness
+  checks.
+- 61 new Domain tests, 30 new Infrastructure tests — unit tests against a fake
+  `HttpMessageHandler` for retry/backoff/rate-limit/cancellation/transport-failure behavior, plus
+  real-network integration tests against the live public Binance API (no API key, no trading
+  risk) for both endpoints. Full solution: 535 tests passing, 0 warnings, 0 errors.
+- ADR 0009 (Binance public REST integration), including a real bug the live-API integration test
+  caught: at least one production `exchangeInfo` symbol has a non-alphanumeric name that broke
+  the platform's `Symbol`/`Asset` validation, fixed by skipping-and-logging unmappable symbols
+  per-entry instead of failing the entire ~2000-symbol response.
+
+Manually verified end to end: the built Service's health IPC response now includes a working
+`ExchangeClockDrift` readiness check reporting a real, Healthy ~190ms drift measured against the
+live Binance server, alongside the existing Database/DiskSpace checks from stage 07.
+
 ### Added — Stage 07: Logging, Health, and Diagnostics
 
 - Structured logging via Serilog, wired in `TradingBot.Service.Program.cs`: console sink

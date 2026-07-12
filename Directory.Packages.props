@@ -8,6 +8,10 @@
     <!-- Hosting / runtime -->
     <PackageVersion Include="Microsoft.Extensions.Hosting" Version="10.0.9" />
     <PackageVersion Include="Microsoft.Extensions.Hosting.WindowsServices" Version="10.0.9" />
+    <!-- Standard cross-cutting logging abstraction (stage 08): Infrastructure classes log via
+         ILogger<T>, resolved through DI to whatever provider the Service composition root wired
+         up (Serilog, stage 07) — Infrastructure itself stays decoupled from that choice. -->
+    <PackageVersion Include="Microsoft.Extensions.Logging.Abstractions" Version="10.0.9" />
 
     <!-- Security: DPAPI-backed secret vault -->
     <PackageVersion Include="System.Security.Cryptography.ProtectedData" Version="9.0.0" />
