@@ -5,6 +5,26 @@ All notable changes to this project are documented in this file. Format follows
 
 ## [Unreleased]
 
+### Added — Stage 14: Order Book Liquidity and Microstructure Signals
+
+- `Domain.Microstructure`: a pure, I/O-free library operating on `OrderBookLevel` snapshots (as
+  returned by `MarketData.OrderBook.Bids`/`Asks`) and `NormalizedTrade` windows —
+  `SpreadCalculator` (absolute and basis-point spread), `DepthImbalanceCalculator` (bid/ask volume
+  imbalance), `OrderBookSlopeCalculator` (least-squares cumulative-depth-vs-distance fit per side),
+  `TradeFlowImbalanceCalculator` (volume-weighted buy/sell pressure), `AggressorRatioCalculator`
+  (trade-count-based buyer/seller aggression, deliberately distinct from trade-flow imbalance),
+  `OrderBookWallDetector` (relative-outlier size heuristic, works unmodified across symbols at any
+  liquidity scale), `LiquidityConcentrationCalculator` (Herfindahl-Hirschman Index per side),
+  `SlippageEstimator` (book-walking market-order price-impact estimate, reports only what was
+  actually fillable), and `MicrostructureDataQualityAssessor` (fail-closed confidence grading:
+  Invalid for an empty side or a crossed book, Medium/Low for staleness and thin depth).
+- No Application/Infrastructure/Persistence/Contracts/Service/Desktop changes — purely a
+  Domain-layer computation library, same scope shape as stages 12 and 13.
+- 45 new Domain tests across 9 test files, including hand-verified exact-value tests for spread,
+  depth imbalance, a perfectly linear order-book-slope fixture, liquidity concentration, and
+  slippage estimation. Full solution: 973 tests passing, 0 warnings, 0 errors.
+- ADR 0015 (order book liquidity and microstructure signals).
+
 ### Added — Stage 13: Price Action Pattern and Structure Engine
 
 - `Domain.PriceAction`: a pure, I/O-free price-action library operating on `Domain.Candles.Candle`
