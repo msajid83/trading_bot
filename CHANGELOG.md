@@ -5,6 +5,40 @@ All notable changes to this project are documented in this file. Format follows
 
 ## [Unreleased]
 
+### Added — Stage 24: Loss, Drawdown, and Circuit Breakers
+
+- `Domain.CircuitBreakers.CircuitBreakerEngine` — evaluates realized trading performance against
+  eight named limit categories (per-trade, daily, weekly, rolling, drawdown, consecutive-loss,
+  strategy, symbol) and, when a `Safety.SafetyStateMachine` is supplied, drives it directly:
+  system-wide `Lockout`-tier breaches (per-trade, daily, weekly, drawdown) call `Halt`;
+  `Cooldown`-tier breaches (rolling, consecutive-loss) call `ReportDegraded` and produce an
+  `ActiveCooldown` with a fixed, automatic expiry. Every transition is guarded by the machine's
+  own `CanTransitionTo`, so an already-Halted/EmergencyStopped machine is never re-triggered.
+- New `Domain.CircuitBreakers` types: `CircuitBreakerKind`, `CircuitBreakerScope` (System vs.
+  Strategy vs. Symbol), `CircuitBreakerAction` (Cooldown vs. Lockout), `ClosedTradeOutcome` (a
+  lightweight realized-PnL projection, distinct from `Positions.Position`/`Account.TradeRecord`),
+  `ActiveCooldown`, `CircuitBreakerParameters`, `CircuitBreakerContext`, `CircuitBreakerOutcome`,
+  `CircuitBreakerEvaluation`.
+- `Safety.SafetyTrigger` (stage 2) extended with 5 new members for the new system-wide breaker
+  kinds; `SevereDrawdown` (already present since stage 2) is reused directly for the drawdown
+  breaker.
+- `DailyLoss` always reuses `Configuration.TradingPolicy.MaxDailyLossPercent` rather than a
+  duplicated setting — `Configuration.SafetyCeilings.MaxDailyLossPercent`'s own stage-3 doc
+  comment already named this exact stage as its consumer.
+- Strategy/symbol-scoped breaches never touch the (inherently system-wide) `SafetyStateMachine` —
+  they are surfaced via `CircuitBreakerEvaluation.HaltedStrategies`/`HaltedSymbols` for a future
+  stage to wire into per-strategy/per-symbol enforcement (e.g. `Strategies.StrategyInstance.Pause`).
+- No Application/Infrastructure/Persistence/Contracts/Service/Desktop changes — this stage
+  delivers the circuit-breaker engine as a pure `TradingBot.Domain` component; live trade-history/
+  equity-curve tracking and cooldown persistence between evaluations are deferred to a future
+  Application-layer caller, matching stages 22-23's scope shape.
+- 29 new Domain tests (`CircuitBreakerEngineTests`) covering one pass/fire pair per breaker kind,
+  window-boundary exclusion (daily calendar-date, weekly/rolling trailing windows), scoped halts
+  that leave the system running, live `SafetyStateMachine` integration (halt, degrade,
+  already-halted no-op, lockout-over-cooldown priority), a cooldown-expiry recovery pair, and a
+  50-way concurrent evaluation test. Full solution: 1310 tests passing, 0 warnings, 0 errors.
+- ADR 0025 (loss, drawdown, and circuit breakers).
+
 ### Added — Stage 23: Position Sizing and Exposure Engine
 
 - `Domain.Sizing.PositionSizingEngine` — determines the final executable quantity for a
