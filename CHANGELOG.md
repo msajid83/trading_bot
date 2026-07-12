@@ -5,6 +5,29 @@ All notable changes to this project are documented in this file. Format follows
 
 ## [Unreleased]
 
+### Added — Stage 15: Signal Registry and Composite Scoring
+
+- `Domain.Signals` additions (extending, not modifying, stage 02's `Signal`): `SignalCategory`,
+  `SignalSourceId` (the typed catalog key `Signal.SourceName`'s doc comment deferred to this
+  stage), `SignalSourceDefinition`, and `SignalRegistry` (a lock-protected, extensible catalog of
+  registered signal sources — an unregistered source is excluded from composite scoring, not
+  silently trusted); `SignalReading` (the normalized shape any indicator/pattern/microstructure
+  output maps into: score in [-1,1], confidence, observation time, rationale, and an explicit
+  `WithInvalidation` lifecycle independent of age-based staleness); `SignalFreshnessEvaluator`;
+  `SignalNormalization` (`NormalizeFromRange` for bounded oscillators, `NormalizeSigned` for
+  unbounded signed values); `SignalWeightProfile` (configurable per-source weight overrides,
+  falling back to each source's registered default); and `SignalContribution`/`CompositeScore`/
+  `CompositeScoreCalculator` — a confidence-and-weight-weighted composite score that is always
+  producible (never `null`) and fully explainable via a per-reading included/excluded breakdown.
+- `Domain.Signals.Signal` (stage 02) is unchanged — no consumer stage exists yet to wire this
+  layer into; a future strategy-framework stage registers each family's `SignalSourceDefinition`
+  and feeds readings through the new scorer.
+- No Application/Infrastructure/Persistence/Contracts/Service/Desktop changes.
+- 63 new Domain tests across 8 test files, including a concurrency test (100 concurrent
+  registrations of distinct source IDs) and hand-verified exact-value tests for normalization and
+  weighted composite scoring. Full solution: 1036 tests passing, 0 warnings, 0 errors.
+- ADR 0016 (signal registry and composite scoring).
+
 ### Added — Stage 14: Order Book Liquidity and Microstructure Signals
 
 - `Domain.Microstructure`: a pure, I/O-free library operating on `OrderBookLevel` snapshots (as
