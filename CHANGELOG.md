@@ -5,6 +5,24 @@ All notable changes to this project are documented in this file. Format follows
 
 ## [Unreleased]
 
+### Added — Stage 16: Market Regime Classifier
+
+- `Domain.Regime`: `MarketRegime` (Trending, Ranging, Breakout, Volatile, Uncertain, Abnormal),
+  `MarketRegimeEvidence` (a decoupled snapshot of ADX/+DI/-DI, an ATR ratio, confirmed-breakout
+  state, range containment, data quality, and an abnormal-bar flag — reuses `PriceAction.
+  BreakoutDirection` and `Microstructure.DataQualityLevel` directly), `MarketRegimeClassification`,
+  `MarketRegimeClassifier` (a pure, fixed-priority decision tree — Abnormal checked first per the
+  fail-closed rule, then Breakout, Trending, Volatile, Ranging, Uncertain — with linear-clamp
+  confidence scaling matching stage 15's normalization technique), and `MarketRegimeTracker` (a
+  lock-protected, N-consecutive-confirmation hysteresis wrapper preventing regime flip-flopping
+  near a threshold, the first stateful pure-Domain addition since stage 11's `CandleSeries`).
+- No Application/Infrastructure/Persistence/Contracts/Service/Desktop changes.
+- 40 new Domain tests across 3 test files, including hysteresis tests (held-off switching,
+  pending-counter reset on reversion, restart on a differing mid-count candidate) and a
+  concurrency test on `MarketRegimeTracker`. Full solution: 1076 tests passing, 0 warnings, 0
+  errors.
+- ADR 0017 (market regime classifier).
+
 ### Added — Stage 15: Signal Registry and Composite Scoring
 
 - `Domain.Signals` additions (extending, not modifying, stage 02's `Signal`): `SignalCategory`,
