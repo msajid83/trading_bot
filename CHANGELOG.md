@@ -5,6 +5,233 @@ All notable changes to this project are documented in this file. Format follows
 
 ## [Unreleased]
 
+### Added — Stage 30: Paper Trading and Shadow Mode
+
+- `Domain.PaperTrading.PaperTradingEngine` — live-data simulated execution: processes one
+  newly-closed candle at a time (`ProcessBar`) rather than replaying a pre-loaded historical
+  array, mirroring stage 28's `BacktestEngine.Run` loop one iteration at a time. Every fill/fee/
+  exit calculation is delegated to the same `Backtesting.ExecutionSimulator`,
+  `Sizing.PositionSizingEngine`, `CircuitBreakers.CircuitBreakerEngine`, and
+  `PositionManagement.ProtectiveExitTracker` already built in stages 23/24/26/28 — no formula is
+  duplicated, only the incremental orchestration sequence is written independently. A stateful,
+  lock-guarded class (following the `MarketRegimeTracker`/`ProtectiveExitTracker` precedent), not
+  a pure function, since genuinely incremental live processing needs to remember state across
+  calls.
+- `Domain.PaperTrading.SimulatedLedger`/`SimulatedLedgerSnapshot` — a standalone simulated cash/
+  trade/equity ledger, structurally separate from any real account/balance type (no reference
+  anywhere to `Account.AccountSnapshot` or `Persistence`); reuses `Backtesting.BacktestTrade` and
+  `Backtesting.EquityCurvePoint` directly rather than duplicating equivalent shapes.
+- `Domain.PaperTrading.ShadowDecisionEngine`/`ShadowDecisionRecord` — shadow-mode decisioning:
+  runs a `TradeIntent` through the real `Risk.PreTradeRiskEngine` and `Sizing.PositionSizingEngine`
+  pipeline (deliberately *not* bypassed, unlike `BacktestEngine`/`PaperTradingEngine`, since shadow
+  mode's whole purpose is proving that pipeline behaves correctly against live conditions before a
+  strategy is trusted with real capital) and records the verdict plus an optional hypothetical
+  fill price. Never constructs an `Orders.Order`, never calls
+  `Application.Execution.IOrderGatewayClient`, never touches a ledger — a read-only record for an
+  operator to review.
+- No-live-order guarantee: neither engine references any order-gateway or exchange-facing type;
+  combined with `TradingBot.Domain` having zero `ProjectReference`s to Infrastructure/Application
+  (unchanged since stage 28, enforced by `TradingBot.ArchitectureTests`), neither can place a live
+  order even if misused.
+- No changes to any stage 2-29 type; no Application/Infrastructure/Persistence/Contracts/Service/
+  Desktop changes — this stage delivers paper trading and shadow-mode decisioning as pure
+  `TradingBot.Domain` components. Streaming real live candles into `PaperTradingEngine` and wiring
+  `ShadowDecisionEngine` to a live account/order-book snapshot are future Application-layer
+  concerns.
+- 25 new Domain tests across three files (`SimulatedLedgerTests`, `PaperTradingEngineTests`,
+  `ShadowDecisionEngineTests`) covering normal, boundary, failure, concurrency, and recovery
+  scenarios with hand-verified expected values; `PaperTradingEngineTests` mirrors
+  `BacktestEngineTests`' own scenarios bar-for-bar to prove the incremental and batch paths agree.
+  Full solution: 1488 tests passing, 0 warnings, 0 errors.
+- ADR 0031 (paper trading and shadow mode).
+
+### Added — Stage 29: Walk-Forward, Stress, and Overfitting Analysis
+
+- `Domain.Validation.WalkForwardEngine` — partitions a candle series into sequential, non-
+  overlapping folds and runs `Backtesting.BacktestEngine.Run` independently on each one (every fold
+  starts from the same initial equity, never chained), producing a `WalkForwardResult` with a
+  stability score (fraction of folds that were individually profitable), an aggregate win rate, and
+  the single worst per-fold drawdown. "Out-of-sample" here means temporally disjoint folds a fixed-
+  parameter strategy was not tuned on — this codebase has no parameter-fitting optimizer yet, so the
+  classic "fit on in-sample, test on out-of-sample" definition is deliberately not claimed; see ADR
+  0030 for the full reasoning.
+- `Domain.Validation.MonteCarloEngine` — bootstrap-resamples a completed backtest's per-trade
+  realized PnL sequence to estimate the distribution of outcomes, reporting P5/P50/P95 final equity
+  and max drawdown. The one deliberately stochastic engine in the platform; a caller-supplied seed
+  makes every call fully reproducible.
+- `Domain.Validation.SensitivityAnalyzer` — perturbs one numeric strategy parameter by a configured
+  fraction and re-runs the backtest, reporting the resulting change in final equity. A strategy
+  whose result swings sharply for a small parameter nudge is a classic overfitting signature.
+- `Domain.Validation.RegimeAttributionAnalyzer` — groups a backtest's closed trades by the
+  `Regime.MarketRegime` active at each trade's exit time (via a caller-supplied regime-by-timestamp
+  map), aggregating trade count, total realized PnL, and win rate per regime.
+- `Domain.Validation.StressTestEngine` — re-runs a backtest once per `StressScenario`, each pairing
+  a worsened `SimulatedExecutionConfig` with an optional multiplicative price shock applied to every
+  candle's OHLC, to measure how much a strategy degrades under adverse execution and/or price
+  conditions.
+- `Domain.Validation.PromotionGate` — evaluates a `WalkForwardResult` against configurable
+  `PromotionCriteria` thresholds (min folds, min stability score, min aggregate win rate, max worst
+  drawdown), collecting every failing criterion rather than stopping at the first. Advisory only: it
+  returns a pass/fail verdict with reasons and never itself changes `Configuration.OperatingMode` —
+  advancing a strategy through the mandated rollout sequence remains a deliberate, human-gated
+  decision for whatever layer consumes this result.
+- No changes to any stage 2-28 type; no Application/Infrastructure/Persistence/Contracts/Service/
+  Desktop changes — this stage delivers the validation suite as pure `TradingBot.Domain` components
+  layered entirely on top of stage 28's `BacktestEngine`.
+- 53 new Domain tests across six files, one per engine, covering normal, boundary, failure,
+  concurrency, and reproducibility/recovery scenarios with hand-verified expected values throughout.
+  Full solution: 1463 tests passing, 0 warnings, 0 errors.
+- ADR 0030 (walk-forward, stress, and overfitting analysis).
+
+### Added — Stage 28: Backtesting Engine
+
+- `Domain.Backtesting.BacktestEngine` — deterministic, event-driven replay of one strategy against
+  one symbol's historical candle series. Integrates `Sizing.PositionSizingEngine`,
+  `CircuitBreakers.CircuitBreakerEngine`, and `PositionManagement.ProtectiveExitTracker` directly
+  (each needs only data a backtest naturally produces); `Risk.PreTradeRiskEngine` is deliberately
+  not part of this pipeline since most of its checks need exchange/account/regime data a backtest
+  has no faithful way to synthesize — a strategy-proposed `TradeIntent` is trusted directly,
+  explicitly safe because backtesting has zero real capital at risk.
+- `Domain.Backtesting.ExecutionSimulator` — deterministic fee/spread/slippage/liquidity formulas
+  with no randomness anywhere, which is what makes reproducibility automatic rather than merely
+  tested: the same candles and config always produce the same fills, no seeded PRNG needed.
+- No look-ahead is structural: at bar `i`, a strategy receives exactly `candles[0..i]` via a
+  freshly-built list each bar — never a reference to the full series. Proved directly by a test
+  that records exactly what a strategy observed at every one of ten bars.
+- Latency (`SimulatedExecutionConfig.LatencyBars`, minimum 1) delays an entry order's fill by a
+  configurable number of bars, priced off that later bar's open; partial fills are constrained by
+  a configurable fraction of each bar's own volume and accumulate correctly across multiple bars
+  until fully filled.
+- Protective exits (stop-loss, trailing, break-even, take-profit, time-stop) are evaluated against
+  each bar's close only, not intrabar high/low — a deliberate, documented simplification avoiding
+  the ambiguity of not knowing which of two intrabar levels was touched first without tick data.
+- New types: `SimulatedExecutionConfig`, `BacktestConfig`, `ExitReason`, `BacktestTrade`,
+  `EquityCurvePoint`, `BacktestResult` (final equity, trade list, equity curve, win rate, total
+  fees, max drawdown).
+- No Application/Infrastructure/Persistence/Contracts/Service/Desktop changes — this stage
+  delivers the backtesting engine as pure `TradingBot.Domain` components; loading real historical
+  candles into a `BacktestConfig` is a future Application-layer concern.
+- 26 new Domain tests (`BacktestEngineTests`, `ExecutionSimulatorTests`) covering the full
+  open-manage-close lifecycle, fees on every fill, latency-delayed fills, multi-bar partial fills,
+  the no-look-ahead proof, circuit-breaker-halted entries, forced end-of-backtest closure, config
+  validation, exact-equality reproducibility, and a 20-way concurrent run test. Test-writing caught
+  and fixed two real bugs: `Order.RecordFill` was called without first transitioning the order
+  through `Accept` (fills are only valid from `Accepted`/`PartiallyFilled`, not `Submitted`), and
+  `BacktestResult.TotalFees` originally summed only exit trades' fees, silently omitting every
+  entry fill's fee. Full solution: 1417 tests passing, 0 warnings, 0 errors.
+- ADR 0029 (backtesting engine).
+
+### Added — Stage 27: Reconciliation, Restart, and Manual Trade Detection
+
+- `Domain.Reconciliation.ReconciliationEngine` — compares this platform's own tracked orders/
+  positions against exchange-reported state and produces one `ReconciliationMismatch` per
+  discrepancy, built on "exchange authority": every auto-resolvable `ReconciliationAction`
+  (`UpdateLocalOrderStatus`, `RecordExternalTrade`, `AdjustPositionCostBasis`) updates *local*
+  state to match the exchange, never the reverse.
+- External/manual trade detection: an exchange order with no matching local `Orders.Order` (by
+  client order id) is recorded as `TradeSource.External`; if it affects a tracked position, its
+  cost-basis impact is computed automatically.
+- `Domain.Reconciliation.CostBasisReconciler.ApplyExternalFill` — previews the corrected
+  quantity/average-entry-price/realized-PnL for a position after merging one external fill,
+  mirroring `Positions.Position.Increase`/`Reduce`'s own arithmetic exactly (verified by direct
+  cross-check tests) rather than an independently-derived formula. A fill large enough to flip a
+  position's direction is refused, surfaced as requiring manual review instead of guessed at.
+- Crash recovery: `ReconciliationContext.PreviousShutdownWasUnclean` — finally a consumer for
+  `Bot.StartupMarker.DetermineIfPreviousShutdownWasUnclean` (computed since stage 5, unused until
+  now) — escalates *any* mismatch found during a startup reconciliation pass to
+  `ReconciliationReport.SystemHaltRequired`, even an otherwise auto-resolvable one, so trading
+  cannot silently resume on state that survived a crash without an operator confirming it first.
+- When a halt is required and a `Safety.SafetyStateMachine` is supplied, the engine halts it via
+  the pre-existing `SafetyTrigger.UnresolvedReconciliationMismatch` (stage 2, unused until now),
+  guarded by `CanTransitionTo` — the third stage (after 24 and 26) to follow this precedent.
+- New types: `TradeSource`, `MismatchKind`, `ReconciliationAction`, `PositionCostBasisAdjustment`,
+  `ReconciliationMismatch`, `ReconciliationContext`, `ReconciliationReport`.
+- No Application/Infrastructure/Persistence/Contracts/Service/Desktop changes — this stage
+  delivers the reconciliation/detection logic as pure `TradingBot.Domain` components; fetching
+  live exchange state and running this on a startup/continuous schedule is a future Application/
+  Service-layer concern.
+- 26 new Domain tests (`ReconciliationEngineTests`, `CostBasisReconcilerTests`) covering every
+  mismatch category, crash-recovery escalation (with/without an unclean shutdown, and outside a
+  startup pass), live `SafetyStateMachine` integration, a detect-then-correct-then-clean recovery
+  sequence, a 50-way concurrency test, and cost-basis cross-validation against `Position.Increase`/
+  `Reduce`'s real results. Full solution: 1397 tests passing, 0 warnings, 0 errors.
+- ADR 0028 (reconciliation, restart, and manual trade detection).
+
+### Added — Stage 26: Position Management, Protective Exits
+
+- `Domain.PositionManagement.ProtectiveExitTracker` — a mutable, lock-protected, per-position
+  entity managing a position's protective exit plan over its lifetime: an initial stop, a
+  favorable-only trailing stop, a one-time break-even move, multi-level partial take-profits, and
+  a time stop. `Evaluate` always resolves to at most one action per call (stop-loss/trailing/
+  break-even outranks take-profit, which outranks the time stop), and dust handling bumps a
+  partial exit up to a full one whenever the configured fraction would leave a remainder below the
+  exchange's minimum tradable quantity.
+- Single-owner exits, structurally: `TryClaimExit`/`ReleaseExit` give at most one caller exclusive
+  rights to act on a fired decision at a time, so two racing evaluators (or a retry racing the
+  original attempt) can never both submit an exit order for the same position.
+- A trailing/break-even stop can only ever move in the protective direction —
+  `ApplyIfMoreFavorable` is the single code path that changes the stored stop, and it rejects any
+  candidate that would loosen protection, the same "structural, not merely tested" guarantee
+  stage 21 established for anti-martingale DCA sizing.
+- `Domain.PositionManagement.ProtectiveCoverageVerifier` — verifies every open position actually
+  has active protective coverage, and (mirroring stage 24's `CircuitBreakerEngine` precedent)
+  actively halts a supplied `Safety.SafetyStateMachine` via the pre-existing
+  `SafetyTrigger.MissingProtectiveOrder` when coverage is missing, guarded by `CanTransitionTo` so
+  an already-Halted machine is never re-triggered.
+- New types: `ExitLevel`, `TrailingStopConfig`, `BreakEvenConfig`, `TimeStopConfig`,
+  `ProtectiveExitPlan`, `ExitActionKind`, `ExitDecision`.
+- No Application/Infrastructure/Persistence/Contracts/Service/Desktop changes — this stage
+  delivers the position-management domain model as pure `TradingBot.Domain` components; wiring a
+  tracker per live position to real price ticks is a future Application-layer concern.
+- 31 new Domain tests (`ProtectiveExitTrackerTests`, `ProtectiveCoverageVerifierTests`) covering
+  long/short stops/targets/trailing/break-even/time-stops, the never-moves-backward trailing
+  guarantee under sequential and concurrent price feeds, dust bump-to-full, a 50-way concurrent
+  single-owner claim race, a claim/release recovery path, and coverage verification with live
+  `SafetyStateMachine` integration. Test-writing caught and fixed a real bug: `ProtectiveExitPlan.Create`
+  incorrectly summed take-profit fractions across levels and rejected valid "take half, then take
+  the rest" plans, since each level's fraction is relative to the quantity remaining when it
+  fires, not the original size. Full solution: 1371 tests passing, 0 warnings, 0 errors.
+- ADR 0027 (position management, protective exits).
+
+### Added — Stage 25: Order Execution State Machine, Testnet
+
+- `Application.Execution.OrderExecutionCoordinator` — drives `Orders.Order` (stage 2) against a
+  real exchange for the first time: `SubmitAsync` builds and submits an order for an already-
+  `Approved` `TradeIntent`, `CancelAsync` requests cancellation, and `ApplyOrderUpdate` reactively
+  reconciles partial/full fills and terminal status from the stage 10 user-data stream's
+  `OrderUpdateEvent`.
+- Unknown-state resolution: an ambiguous submission/cancellation failure (the resilient executor
+  exhausted retries without a definitive response) is never guessed at — the coordinator queries
+  the exchange by the order's own deterministic client id and reconciles to whatever it finds
+  (accepted after all, or genuinely never received), leaving the order `Submitted` only if that
+  resolution query is itself still ambiguous.
+- `Domain.ValueObjects.ClientOrderId.FromTradeIntent(TradeIntentId, attempt)` — a deterministic
+  idempotency-key factory alongside the existing random `NewId()`; the same intent/attempt pair
+  always produces the same id, which is what makes unknown-state resolution's exchange query
+  meaningful.
+- New `Application.Execution` port: `IOrderGatewayClient` (`PlaceOrderAsync`/`TryGetOrderAsync`/
+  `CancelOrderAsync`), `OrderPlacementRequest`, `ExchangeOrderAck`, `ExchangeOrderFill`,
+  `OrderRejectedException` — kept entirely separate from `Account.IAccountClient`, whose own
+  contract is deliberately read-only.
+- `Infrastructure.Binance.BinanceTestnetOrderGatewayClient` — the only implementation of
+  `IOrderGatewayClient` in this codebase, wired exclusively against
+  `BinanceRestClientOptions.Testnet` (new: `https://testnet.binance.vision`) with its own dedicated
+  vault credential pair (`BinanceTestnetApiCredentialReader`). No production order-placement client
+  is registered anywhere — per the master prompt's "do not enable unrestricted live trading" rule,
+  there is no code path in this codebase to a real order today.
+- Market and limit order workflows, correct time-in-force wire mapping (GTC/IOC/FOK, omitted
+  entirely for market orders per Binance's own contract), and definite-rejection handling (a
+  parsed Binance error code/message transitions the order to `Rejected`, distinct from an ambiguous
+  failure).
+- `Program.cs`: a second, independently-configured `HttpClient`/`ResilientHttpRequestExecutor`
+  pair for testnet order execution, entirely separate from the existing mainnet wiring.
+- 37 new tests across three projects (`ClientOrderIdTests` extended, new
+  `BinanceTestnetOrderGatewayClientTests`, new `OrderExecutionCoordinatorTests`) covering
+  submission, deterministic ids, rejection, all three unknown-state-resolution outcomes,
+  cancellation, reactive fill reconciliation, and concurrent submission. Full solution: 1340 tests
+  passing, 0 warnings, 0 errors.
+- ADR 0026 (order execution state machine, testnet).
+
 ### Added — Stage 24: Loss, Drawdown, and Circuit Breakers
 
 - `Domain.CircuitBreakers.CircuitBreakerEngine` — evaluates realized trading performance against
