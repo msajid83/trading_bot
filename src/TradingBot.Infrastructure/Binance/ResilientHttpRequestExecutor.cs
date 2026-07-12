@@ -156,15 +156,8 @@ public sealed partial class ResilientHttpRequestExecutor(
         }
     }
 
-    private TimeSpan ComputeBackoffDelay(int attempt)
-    {
-        double exponential = options.BaseRetryDelay.TotalMilliseconds * Math.Pow(2, attempt - 1);
-        double capped = Math.Min(exponential, options.MaxRetryDelay.TotalMilliseconds);
-
-        // +/-20% jitter so many concurrently-throttled callers don't retry in lockstep.
-        double jitterFactor = 0.8 + (Random.Shared.NextDouble() * 0.4);
-        return TimeSpan.FromMilliseconds(capped * jitterFactor);
-    }
+    private TimeSpan ComputeBackoffDelay(int attempt) =>
+        ExponentialBackoffCalculator.ComputeDelay(options.BaseRetryDelay, options.MaxRetryDelay, attempt);
 
     private Task DelayAsync(TimeSpan delay, CancellationToken cancellationToken) =>
         Task.Delay(delay, timeProvider, cancellationToken);

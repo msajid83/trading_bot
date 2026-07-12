@@ -5,6 +5,45 @@ All notable changes to this project are documented in this file. Format follows
 
 ## [Unreleased]
 
+### Added — Stage 09: Binance Public WebSocket Market Data
+
+- `Domain.MarketData`: sealed `MarketDataEvent` hierarchy (`TradeEvent`, `AggregateTradeEvent`,
+  `TickerEvent`, `KlineEvent`, `BookTickerEvent`, `DepthUpdateEvent`), `MarketDataStreamKind`,
+  `KlineInterval`, `OrderBookLevel`/`OrderBookSnapshot`, and `OrderBook` — a locally maintained,
+  continuously reconciled order book implementing Binance's documented snapshot+diff
+  synchronization procedure, including gap detection (`OrderBookGapDetectedException`).
+- `Application.MarketData`: `IMarketDataStreamClient`/`IDepthSnapshotClient` ports,
+  `OrderBookSynchronizer` (orchestrates snapshot fetch, buffered-event replay via the WebSocket
+  client's own channel backpressure, and automatic re-synchronization on any gap — including a
+  reconnect, which is handled by the identical code path since it produces the same sequence
+  discontinuity a gap does, with no separate "reconnected" signal needed).
+- `Infrastructure.Binance`: `BinanceMarketDataWebSocketClient` (combined-stream WebSocket
+  connection covering trade/aggTrade/ticker/kline/bookTicker/depth, unbounded reconnect with
+  shared exponential backoff), `BinanceMarketDataMessageParser` (internal, deterministically unit
+  tested per stream kind — stream *kind* is read from the envelope's `stream` name, not the
+  payload's `"e"` field, since bookTicker's payload carries no `"e"` at all),
+  `BinanceDepthSnapshotClient` (`GET /api/v3/depth`, reusing stage 08's resilient executor).
+  `ExponentialBackoffCalculator` extracted from stage 08's `ResilientHttpRequestExecutor` and
+  shared with the new WebSocket reconnect logic. `BinanceRestClientOptions` gained
+  `WebSocketBaseUrl`.
+- `Service/Program.cs` registers the new market-data ports in DI, ready for later stages (market
+  data normalization, strategies) to consume; nothing subscribes to a live stream automatically —
+  a connection opens only once a caller enumerates `SubscribeAsync`.
+- 66 new Domain tests, ~23 new Infrastructure tests: deterministic unit tests for every stream
+  kind's field mapping (hand-crafted payloads, no live dependency), reconnect-loop behavior
+  against a deliberately unreachable endpoint, and real-network integration tests against the live
+  Binance WebSocket and REST depth-snapshot endpoints — including an end-to-end test that
+  reconciles a real REST snapshot against real live diff-stream sequence numbers across five
+  consecutive updates with no gap. Full solution: 624 tests passing, 0 warnings, 0 errors.
+- ADR 0010 (Binance public WebSocket market data), including an environment-specific test-timing
+  bug found and fixed: a refused WebSocket connection takes ~2 seconds to fail in this sandbox
+  (not an instant TCP RST), which the original reconnect test's 2-second window didn't allow for.
+
+Manually verified: the built Service still starts cleanly and answers real IPC health queries
+correctly with the new market-data registrations present. Real end-to-end verification came from
+the integration test suite itself — a real REST snapshot reconciled against real live BTC/USDT
+diff-stream sequence numbers, staying internally consistent across several consecutive updates.
+
 ### Added — Stage 08: Binance Public REST Integration
 
 - `Domain.Exchange`: `SymbolTradingStatus`, `PriceFilter`, `LotSizeFilter`, `NotionalFilter`,

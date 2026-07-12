@@ -10,6 +10,7 @@ public sealed class ResilientHttpRequestExecutorTests
     private static BinanceRestClientOptions FastRetryOptions(int maxAttempts = 3) => new()
     {
         BaseUrl = "https://example.invalid",
+        WebSocketBaseUrl = "wss://example.invalid",
         RequestTimeout = TimeSpan.FromSeconds(5),
         MaxAttempts = maxAttempts,
         BaseRetryDelay = TimeSpan.FromMilliseconds(1),

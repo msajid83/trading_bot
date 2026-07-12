@@ -7,6 +7,7 @@ using Serilog.Events;
 using Serilog.Formatting.Compact;
 using TradingBot.Application.Diagnostics;
 using TradingBot.Application.Exchange;
+using TradingBot.Application.MarketData;
 using TradingBot.Application.Persistence;
 using TradingBot.Contracts.Process;
 using TradingBot.Domain.Bot;
@@ -127,6 +128,13 @@ builder.Services.AddSingleton<IExchangeTimeClient, BinanceExchangeTimeClient>();
 builder.Services.AddSingleton<IExchangeInfoClient, BinanceExchangeInfoClient>();
 builder.Services.AddSingleton<IReadinessCheck>(sp => new ExchangeClockDriftReadinessCheck(
     sp.GetRequiredService<IExchangeTimeClient>(), clockDriftDegradedMilliseconds, clockDriftUnhealthyMilliseconds));
+
+// Ready for later stages (market data normalization, strategies) to consume; nothing subscribes
+// to a live stream at startup — a WebSocket connection is only opened once a caller enumerates
+// IMarketDataStreamClient.SubscribeAsync.
+builder.Services.AddSingleton<IMarketDataStreamClient, BinanceMarketDataWebSocketClient>();
+builder.Services.AddSingleton<IDepthSnapshotClient, BinanceDepthSnapshotClient>();
+builder.Services.AddSingleton<OrderBookSynchronizer>();
 
 builder.Services.AddHostedService<Worker>();
 builder.Services.AddHostedService<IpcHealthHostedService>();
