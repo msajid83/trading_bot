@@ -44,6 +44,22 @@ public sealed class GuardTests
     }
 
     [Theory]
+    [InlineData(0)]
+    [InlineData(-1)]
+    public void AgainstNegativeOrZero_Int_WithNonPositiveValue_Throws(int value)
+    {
+        Action act = () => Guard.AgainstNegativeOrZero(value, "param");
+
+        act.Should().Throw<ArgumentOutOfRangeException>();
+    }
+
+    [Fact]
+    public void AgainstNegativeOrZero_Int_WithPositiveValue_ReturnsIt()
+    {
+        Guard.AgainstNegativeOrZero(5, "param").Should().Be(5);
+    }
+
+    [Theory]
     [InlineData(-0.0001)]
     [InlineData(1.0001)]
     public void AgainstOutOfRange_OutsideBounds_Throws(double value)

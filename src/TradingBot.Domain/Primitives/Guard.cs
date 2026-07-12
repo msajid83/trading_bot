@@ -38,6 +38,16 @@ public static class Guard
         return value;
     }
 
+    public static int AgainstNegativeOrZero(int value, string paramName)
+    {
+        if (value <= 0)
+        {
+            throw new ArgumentOutOfRangeException(paramName, value, "Value must be strictly positive.");
+        }
+
+        return value;
+    }
+
     public static decimal AgainstOutOfRange(decimal value, decimal minInclusive, decimal maxInclusive, string paramName)
     {
         if (value < minInclusive || value > maxInclusive)

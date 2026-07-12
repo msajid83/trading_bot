@@ -5,6 +5,26 @@ All notable changes to this project are documented in this file. Format follows
 
 ## [Unreleased]
 
+### Added — Stage 12: Technical Indicator Library
+
+- `Domain.Indicators`: a pure, I/O-free technical indicator library operating on
+  `Domain.Candles.Candle` series — `SimpleMovingAverage`, `ExponentialMovingAverage`,
+  `RelativeStrengthIndex`, `AverageTrueRange`, `MovingAverageConvergenceDivergence`,
+  `AverageDirectionalIndex`, `BollingerBands`, `KeltnerChannel`, `DonchianChannel`,
+  `IchimokuCloud`, and `VolumeWeightedAveragePrice`, plus shared primitives `IndicatorPoint`,
+  `PriceSeries` (close/typical-price/true-range transforms), and `WilderSmoothing`. Every
+  calculator emits only fully-formed rows — no nullable-padded warm-up output — matching this
+  platform's fail-closed philosophy from stage 11.
+- `Domain.Primitives.Guard` gained an `int` overload of `AgainstNegativeOrZero`, used for every
+  calculator's period validation.
+- No Application/Infrastructure/Persistence/Contracts/Service/Desktop changes — this stage is
+  purely a Domain-layer computation library with no ports, no DI wiring, and no database
+  migrations; strategies (stage 22+) will call these calculators directly.
+- 88 new Domain tests, including hand-verified exact numeric assertions using periods/inputs
+  chosen to keep the underlying decimal arithmetic exact (no repeating fractions). Full solution:
+  866 tests passing, 0 warnings, 0 errors.
+- ADR 0013 (technical indicator library).
+
 ### Added — Stage 11: Market Data Normalization and Candle Engine
 
 - `Domain.Candles`: `Candle` (this platform's own OHLCV aggregate, deliberately distinct from
