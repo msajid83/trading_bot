@@ -5,6 +5,31 @@ All notable changes to this project are documented in this file. Format follows
 
 ## [Unreleased]
 
+### Added — Stage 13: Price Action Pattern and Structure Engine
+
+- `Domain.PriceAction`: a pure, I/O-free price-action library operating on `Domain.Candles.Candle`
+  series (and, for divergence, an `Indicators.IndicatorPoint` oscillator series) —
+  `SwingPointDetector` (fractal swing highs/lows, the shared foundation for everything else in this
+  namespace), `SupportResistanceDetector` (clusters nearby swings into support/resistance levels
+  with a touch-count strength proxy), `BreakOfStructureDetector` (bullish/bearish break of
+  structure, explicitly confirmation-lag-aware to avoid look-ahead bias — see ADR 0014),
+  `ChannelDetector` (least-squares parallel trendline fitting), `CandlestickPatternDetector`
+  (Doji, Hammer/HangingMan, InvertedHammer/ShootingStar, Engulfing pair, Harami pair, Morning/
+  Evening Star — the Hammer/HangingMan and InvertedHammer/ShootingStar pairs use real prior-trend
+  context to disambiguate two geometrically identical shapes), `ChartPatternDetector` (Double Top/
+  Bottom, Head & Shoulders/Inverse, with neckline-break confirmation tracked separately from shape
+  detection), `DivergenceDetector` (regular/hidden bullish/bearish divergence between price swings
+  and an oscillator), and `BreakoutDetector` (confirmed vs. false-breakout classification against
+  any caller-supplied level).
+- No Application/Infrastructure/Persistence/Contracts/Service/Desktop changes — purely a
+  Domain-layer computation library, same scope shape as stage 12.
+- 62 new Domain tests across 8 test files, including a dedicated regression test proving
+  `BreakOfStructureDetector` never uses a swing level before its confirmation index (the look-ahead
+  bias this stage's design was built around avoiding) and hand-verified exact-value tests for
+  support/resistance clustering and channel-fitting. Full solution: 928 tests passing, 0 warnings,
+  0 errors.
+- ADR 0014 (price action pattern and structure engine).
+
 ### Added — Stage 12: Technical Indicator Library
 
 - `Domain.Indicators`: a pure, I/O-free technical indicator library operating on
