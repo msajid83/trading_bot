@@ -5,6 +5,30 @@ All notable changes to this project are documented in this file. Format follows
 
 ## [Unreleased]
 
+### Added — Stage 19: Range Mean Reversion Strategy
+
+- `Domain.Strategies.RangeMeanReversion`: `RangeMeanReversionStrategy` — the second concrete
+  `IStrategy`, trading the opposite regime from stage 18's trend follower. Proposes a trade only if
+  every gate passes: regime eligibility (`MarketRegime.Ranging`, minimum confidence), a
+  trending-market safeguard independent of the regime check itself (any confirmed
+  `PriceAction.BreakOfStructureDetector` break in either direction within a recent-bars window
+  vetoes the trade, compensating for the regime classifier's own deliberate hysteresis lag), range
+  validation (`SwingPointDetector`/`SupportResistanceDetector`-derived support/resistance, at least
+  `MinimumRangeWidthAtrMultiple` ATRs wide, current price inside it), oscillator confirmation
+  (`RelativeStrengthIndex` oversold near support or overbought near resistance, within
+  `ProximityAtrMultiplier` ATRs of the boundary), and expected net edge (reward to the opposite
+  boundary, net of an assumed round-trip cost, clearing a configurable minimum reward-to-risk
+  ratio). `RangeMeanReversionTradePlan` captures the per-trade plan, folded into the resulting
+  `TradeIntent`'s rationale.
+- No changes to `StrategyContext` or any other stage 12-18 type — this strategy needed only what
+  was already available.
+- No Application/Infrastructure/Persistence/Contracts/Service/Desktop changes.
+- 14 new Domain tests across 2 test files, including hand-derived oscillating candle fixtures
+  (RSI/ATR computed by hand, buy/sell cases confirmed as exact mirror images by construction) and a
+  genuine sign-then-lifecycle integration test. Full solution: 1174 tests passing, 0 warnings, 0
+  errors.
+- ADR 0020 (range mean reversion strategy).
+
 ### Added — Stage 18: Trend Following Strategy
 
 - `Domain.Strategies.TrendFollowing`: `TrendFollowingStrategy` — the first concrete `IStrategy`
