@@ -5,6 +5,34 @@ All notable changes to this project are documented in this file. Format follows
 
 ## [Unreleased]
 
+### Added — Stage 17: Strategy Plugin Framework
+
+- `Domain.Strategies`: `IStrategy` (the plugin contract — reads a read-only `StrategyContext`,
+  returns only `TradeIntent`s) and `StrategyContext` (composed entirely of other Domain types:
+  candles, signal readings, composite score, regime classification); `StrategyManifest` (signed
+  identity/schema/compatibility declaration, with a canonical length-prefixed signable-content
+  encoding matching `Audit.AuditChainHasher`'s technique) plus `StrategyManifestSigner`/
+  `StrategyManifestVerifier` (real ECDSA/SHA-256 signing and verification — the trusted-signer
+  certificate list and rotation process remain stage 35's explicit scope per ADR 0002);
+  `StrategyLifecycleState`/`StrategyInstance` (a `StateMachineEntity`-based lifecycle: Registered
+  → Validated/Rejected → Active ⇄ Paused → Stopped); `StrategyParameterType`/
+  `StrategyParameterDefinition`/`StrategyParameterValidationResult`/`StrategyParameterValidator`
+  (collects every violation, matching `TradingPolicy.Validate`'s stage-03 precedent)/
+  `StrategyParameterReader`; `StrategyCompatibility` (BCL `Version`-based platform/symbol
+  compatibility, matching the existing `processVersion` convention).
+- `TradingBot.ArchitectureTests`: new `StrategyPluginSandboxTests` explicitly proving
+  `Domain.Strategies` has no dependency path to Infrastructure/Persistence/Contracts/Service/
+  Desktop or to `System.Net.Http`/`System.Net.WebSockets`/`System.Net.Sockets` — since
+  `TradingBot.Domain` itself has zero project references, this makes direct exchange access
+  structurally impossible for any strategy plugin compiled against this contract, not merely
+  disallowed by convention.
+- No Application/Infrastructure/Persistence/Contracts/Service/Desktop changes — no dynamic plugin
+  loader (assembly loading from a plugins folder) exists yet; that is left for a future stage.
+- 67 new Domain tests across 8 test files plus 2 new architecture tests, including a genuine
+  ECDSA sign-then-verify round trip, a tampered-manifest-with-original-signature rejection case,
+  and full lifecycle transition coverage. Full solution: 1145 tests passing, 0 warnings, 0 errors.
+- ADR 0018 (strategy plugin framework).
+
 ### Added — Stage 16: Market Regime Classifier
 
 - `Domain.Regime`: `MarketRegime` (Trending, Ranging, Breakout, Volatile, Uncertain, Abnormal),

@@ -1,0 +1,27 @@
+using TradingBot.Domain.Candles;
+using TradingBot.Domain.Primitives;
+using TradingBot.Domain.Regime;
+using TradingBot.Domain.Signals;
+using TradingBot.Domain.ValueObjects;
+
+namespace TradingBot.Domain.Strategies;
+
+/// <summary>
+/// The complete, read-only input surface an <see cref="IStrategy"/> receives each evaluation —
+/// composed entirely of types from other <c>TradingBot.Domain</c> namespaces (candles, signal
+/// readings, a composite score, a regime classification). This is the structural half of
+/// "direct-exchange-access prevention": <c>TradingBot.Domain</c> itself has zero project
+/// references (see <c>TradingBot.Domain.csproj</c>), so nothing reachable from this type — or from
+/// <see cref="IStrategy"/> itself — can possibly hold an <c>HttpClient</c>, a WebSocket, or any
+/// Binance client. A strategy plugin compiled only against these contracts has no code path to the
+/// network at all, not merely a convention asking it not to use one. <c>ArchitectureTests</c> pins
+/// this down as an explicit, regression-tested guarantee.
+/// </summary>
+public sealed record StrategyContext(
+    Symbol Symbol,
+    IReadOnlyList<Candle> Candles,
+    IReadOnlyList<SignalReading> Signals,
+    CompositeScore? CompositeScore,
+    MarketRegimeClassification? Regime,
+    IReadOnlyDictionary<string, string> ParameterValues,
+    Instant EvaluatedAtUtc);
