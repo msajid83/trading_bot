@@ -98,6 +98,42 @@ public sealed class ConfigurationExportImportTests
         act.Should().Throw<ConfigurationImportException>();
     }
 
+    // ---- Stage 35: secure imports (hostile-input hardening) ----
+
+    [Fact]
+    public void ImportUserOverride_ContainingSecretShapedContent_Throws()
+    {
+        // A document that otherwise parses fine but embeds something secret-shaped (here, inside
+        // a value that would end up in an unmapped field and get rejected anyway) must never even
+        // reach the point of being partially trusted — the secret-content check runs first.
+        const string json = /*lang=json,strict*/ """{ "note": "apiKey: sk_live_abcdef1234567890" }""";
+
+        Action act = () => ConfigurationImporter.ImportUserOverride(json);
+
+        act.Should().Throw<ConfigurationImportException>();
+    }
+
+    [Fact]
+    public void ImportUserOverride_ContainingAPemPrivateKeyBlock_Throws()
+    {
+        const string json = /*lang=json,strict*/
+            """{ "note": "-----BEGIN RSA PRIVATE KEY-----\nMIIBOwIBAAJBAK...\n-----END RSA PRIVATE KEY-----" }""";
+
+        Action act = () => ConfigurationImporter.ImportUserOverride(json);
+
+        act.Should().Throw<ConfigurationImportException>();
+    }
+
+    [Fact]
+    public void ImportUserOverride_OversizedDocument_ThrowsWithoutAttemptingToParse()
+    {
+        string oversized = "{ \"note\": \"" + new string('a', 100_000) + "\" }";
+
+        Action act = () => ConfigurationImporter.ImportUserOverride(oversized);
+
+        act.Should().Throw<ConfigurationImportException>();
+    }
+
     [Fact]
     public void SecretFreeGuard_OnAKnownCleanType_DoesNotThrow()
     {

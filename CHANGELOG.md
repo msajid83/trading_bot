@@ -5,6 +5,48 @@ All notable changes to this project are documented in this file. Format follows
 
 ## [Unreleased]
 
+### Added — Stage 35: Security Hardening, SBOM, and Signed Plugins
+
+- `Domain.Security.TrustedSignerRegistry` — the trusted-signer certificate list ADR 0002 and
+  ADR 0018 both deferred here. Fail-closed by default (empty = trusts nothing); add/revoke are two
+  explicit, separately audited operations (key rotation = add new + revoke old), never an in-place
+  replacement. Shared by both strategy-plugin signing and application-update signing.
+- `Domain.Strategies.StrategyManifestVerifier`/`StrategyInstance` gain trusted-signer-registry
+  verification (`VerifyAgainstTrustedSigners`, a new `Validate(TrustedSignerRegistry, ...)`
+  overload) alongside the existing, untouched single-key `Validate(ECDsa, ...)` overload.
+- `Domain.Updates.UpdatePackageManifest`/`Signer`/`Verifier` — signed application update packages,
+  mirroring `StrategyManifest`'s exact ECDSA/SHA-256 signing mechanism for a different artifact.
+  Verification also checks the manifest's declared package hash against the bytes actually
+  downloaded, so a validly-signed manifest can never vouch for substituted package bytes.
+- `Domain.Security.SecretPatternScanner` — value-shape secret detection for free text (PEM private
+  key headers, AWS-shaped access key ids, Bearer tokens, labelled `key`/`secret`/`token`/`password`
+  assignments), deliberately distinct from the existing name-based `SecretFreeGuard`/
+  `SensitiveDataRedactor` checks and deliberately never flagging bare hex/base64 content (which
+  would false-positive on this platform's own audit-chain hashes).
+- `Application.Configuration.ConfigurationImporter` — secure imports: a 64 KB document-size cap and
+  a `SecretPatternScanner` pass, both ahead of JSON parsing, satisfying
+  docs_governance/05_Security_Standards.md's "hostile-input treatment for imported settings."
+- `Application.Audit.AuditIntegrityMonitor` + `Service.AuditIntegrityMonitorHostedService` — the
+  anti-tamper policy: wires the durable audit log's pre-existing, previously-uncalled
+  `VerifyChainIntegrityAsync` (stage 07) to a 30-minute periodic check that raises a Critical alert
+  through stage 34's `NotificationDispatcher` on any detected tamper.
+- `Domain.SupplyChain`/`Infrastructure.SupplyChain` — a minimal, self-authored, CycloneDX-shaped
+  software bill of materials built directly from `Directory.Packages.props` (ADR 0002's pinned-
+  dependency source of truth), and a dependency-vulnerability scanner wrapping the .NET SDK's own
+  `dotnet list package --vulnerable` advisory-feed check via an injectable `IProcessRunner` (fully
+  unit-testable against canned CLI output, no live network call in the test suite).
+- `build/generate-sbom.ps1` / `build/scan-vulnerabilities.ps1` — thin, untested wrapper scripts
+  (matching `build.ps1`/`test.ps1`/`clean.ps1`'s own precedent) invoking the tested logic above.
+- `NuGet.config`'s `signatureValidationMode` deliberately remains `accept`, not escalated to
+  `require` — doing so safely needs a network-verified, maintained trusted-signer fingerprint list
+  this environment cannot verify; documented as a known limitation in ADR 0036 rather than risking
+  a broken `dotnet restore` for the whole team.
+- 113 new tests across Domain/Application/Infrastructure, including adversarial cases (tampered
+  signatures, revoked signers, a stolen signature transplanted onto different manifest content,
+  oversized/secret-laden configuration imports, malformed vulnerability-scan JSON). Full solution:
+  1771 tests passing, 0 warnings, 0 errors; `TradingBot.ArchitectureTests` unchanged at 9 tests.
+- ADR 0036 (security hardening, SBOM, and signed plugins).
+
 ### Added — Stage 34: Alerts, Notifications, and Reports
 
 - `Domain.Alerts.Alert`/`AlertDeduplicator` — a time-windowed suppressor keyed on a stable

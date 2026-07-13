@@ -7,6 +7,7 @@ using Serilog;
 using Serilog.Events;
 using Serilog.Formatting.Compact;
 using TradingBot.Application.Account;
+using TradingBot.Application.Audit;
 using TradingBot.Application.Charting;
 using TradingBot.Application.Configuration;
 using TradingBot.Application.Dashboard;
@@ -24,6 +25,7 @@ using TradingBot.Domain.Bot;
 using TradingBot.Domain.Configuration;
 using TradingBot.Domain.Primitives;
 using TradingBot.Domain.Safety;
+using TradingBot.Domain.Security;
 using TradingBot.Infrastructure.Binance;
 using TradingBot.Infrastructure.Diagnostics;
 using TradingBot.Infrastructure.Diagnostics.Logging;
@@ -248,6 +250,14 @@ builder.Services.AddSingleton(sp => new NotificationDispatcher(
     sp.GetServices<INotificationChannel>(), sp.GetRequiredService<AlertDeduplicator>(), sp.GetRequiredService<AlertHistory>(),
     suppressWindow: TimeSpan.FromMinutes(15)));
 
+// Stage 35: security hardening. TrustedSignerRegistry starts empty — fail closed, the same
+// "deny by default" posture UserDirectory established for role resolution — so no strategy
+// plugin or application update package verifies against it until an operator explicitly adds a
+// signer. AuditIntegrityMonitor wires the audit chain's own tamper-evidence check (built in
+// stage 07, never called until now) to the alerts pipeline built in stage 34.
+builder.Services.AddSingleton<TrustedSignerRegistry>();
+builder.Services.AddSingleton<AuditIntegrityMonitor>();
+
 builder.Services.AddHostedService<Worker>();
 builder.Services.AddHostedService<IpcHealthHostedService>();
 builder.Services.AddHostedService<IpcDashboardHostedService>();
@@ -255,6 +265,7 @@ builder.Services.AddHostedService<IpcPolicyHostedService>();
 builder.Services.AddHostedService<IpcChartHostedService>();
 builder.Services.AddHostedService<IpcTradeControlHostedService>();
 builder.Services.AddHostedService<IpcAlertsHostedService>();
+builder.Services.AddHostedService<AuditIntegrityMonitorHostedService>();
 
 var host = builder.Build();
 await host.RunAsync().ConfigureAwait(false);

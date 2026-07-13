@@ -1,18 +1,19 @@
 using System.Security.Cryptography;
 using TradingBot.Domain.Primitives;
+using TradingBot.Domain.Security;
 using TradingBot.Domain.ValueObjects;
 
 namespace TradingBot.Domain.Strategies;
 
 /// <summary>
 /// One registered strategy plugin, tracked through <see cref="StrategyLifecycleState"/>.
-/// <see cref="Validate"/> is the gate every instance must pass exactly once: it checks the
+/// <c>Validate</c> is the gate every instance must pass exactly once: it checks the
 /// manifest's signature, its declared platform/symbol compatibility, and its supplied parameter
 /// values, transitioning to <see cref="StrategyLifecycleState.Validated"/> only if every check
 /// passes — otherwise <see cref="StrategyLifecycleState.Rejected"/>, with the specific reason
 /// recorded in the inherited transition history. Because the base
 /// <see cref="StateMachineEntity{TState}"/> only allows each state's explicitly declared outgoing
-/// transitions, a second call to <see cref="Validate"/> after the first has already resolved the
+/// transitions, a second call to <c>Validate</c> after the first has already resolved the
 /// instance to <see cref="StrategyLifecycleState.Validated"/> or <see cref="StrategyLifecycleState.Rejected"/>
 /// fails closed with <see cref="InvalidStateTransitionException"/> rather than silently
 /// re-evaluating.
@@ -66,11 +67,30 @@ public sealed class StrategyInstance : StateMachineEntity<StrategyLifecycleState
         return new StrategyInstance(manifest, parameterValues, occurredAtUtc);
     }
 
-    public void Validate(ECDsa publicKey, Version platformVersion, Symbol? symbol, Instant occurredAtUtc)
+    public void Validate(ECDsa publicKey, Version platformVersion, Symbol? symbol, Instant occurredAtUtc) =>
+        CompleteValidation(
+            StrategyManifestVerifier.Verify(Manifest, publicKey), "Manifest signature verification failed.",
+            platformVersion, symbol, occurredAtUtc);
+
+    /// <summary>Validates against <see cref="TrustedSignerRegistry"/>'s active signers instead of
+    /// a single caller-supplied key — the trusted-signer-list mechanism ADR 0002/0018 deferred to
+    /// stage 35. Every other check (compatibility, parameters) is identical to the single-key
+    /// overload.</summary>
+    public void Validate(TrustedSignerRegistry trustedSigners, Version platformVersion, Symbol? symbol, Instant occurredAtUtc)
     {
-        if (!StrategyManifestVerifier.Verify(Manifest, publicKey))
+        Guard.AgainstNull(trustedSigners, nameof(trustedSigners));
+
+        CompleteValidation(
+            StrategyManifestVerifier.VerifyAgainstTrustedSigners(Manifest, trustedSigners), "Manifest signature is not from a trusted signer.",
+            platformVersion, symbol, occurredAtUtc);
+    }
+
+    private void CompleteValidation(
+        bool signatureVerified, string signatureFailureReason, Version platformVersion, Symbol? symbol, Instant occurredAtUtc)
+    {
+        if (!signatureVerified)
         {
-            TransitionTo(StrategyLifecycleState.Rejected, occurredAtUtc, "Manifest signature verification failed.");
+            TransitionTo(StrategyLifecycleState.Rejected, occurredAtUtc, signatureFailureReason);
             return;
         }
 

@@ -1,5 +1,6 @@
 using System.Security.Cryptography;
 using TradingBot.Domain.Primitives;
+using TradingBot.Domain.Security;
 using TradingBot.Domain.Strategies;
 using TradingBot.Domain.ValueObjects;
 
@@ -160,6 +161,59 @@ public sealed class StrategyInstanceTests
     public void Register_WithNullManifest_Throws()
     {
         Action act = () => StrategyInstance.Register(null!, new Dictionary<string, string>(), At(0));
+
+        act.Should().Throw<ArgumentNullException>();
+    }
+
+    // ---- Validate(TrustedSignerRegistry, ...) — stage 35 ----
+
+    [Fact]
+    public void Validate_TrustedSignerRegistry_SignedByATrustedSigner_TransitionsToValidated()
+    {
+        using ECDsa key = NewKey();
+        var registry = new TrustedSignerRegistry();
+        registry.AddSigner("release-signer", key.ExportSubjectPublicKeyInfo(), "Release signer", At(0));
+        StrategyInstance instance = StrategyInstance.Register(SignedManifest(key), new Dictionary<string, string>(), At(0));
+
+        instance.Validate(registry, new Version(1, 0), null, At(1));
+
+        instance.State.Should().Be(StrategyLifecycleState.Validated);
+    }
+
+    [Fact]
+    public void Validate_TrustedSignerRegistry_EmptyRegistry_TransitionsToRejected()
+    {
+        using ECDsa key = NewKey();
+        var registry = new TrustedSignerRegistry();
+        StrategyInstance instance = StrategyInstance.Register(SignedManifest(key), new Dictionary<string, string>(), At(0));
+
+        instance.Validate(registry, new Version(1, 0), null, At(1));
+
+        instance.State.Should().Be(StrategyLifecycleState.Rejected);
+        instance.History.Should().ContainSingle(h => h.Reason!.Contains("trusted signer"));
+    }
+
+    [Fact]
+    public void Validate_TrustedSignerRegistry_SignerRevoked_TransitionsToRejected()
+    {
+        using ECDsa key = NewKey();
+        var registry = new TrustedSignerRegistry();
+        registry.AddSigner("release-signer", key.ExportSubjectPublicKeyInfo(), "Release signer", At(0));
+        registry.RevokeSigner("release-signer", "compromised", At(0));
+        StrategyInstance instance = StrategyInstance.Register(SignedManifest(key), new Dictionary<string, string>(), At(0));
+
+        instance.Validate(registry, new Version(1, 0), null, At(1));
+
+        instance.State.Should().Be(StrategyLifecycleState.Rejected);
+    }
+
+    [Fact]
+    public void Validate_TrustedSignerRegistry_NullRegistry_Throws()
+    {
+        using ECDsa key = NewKey();
+        StrategyInstance instance = StrategyInstance.Register(SignedManifest(key), new Dictionary<string, string>(), At(0));
+
+        Action act = () => instance.Validate((TrustedSignerRegistry)null!, new Version(1, 0), null, At(1));
 
         act.Should().Throw<ArgumentNullException>();
     }
