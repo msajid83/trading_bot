@@ -7,6 +7,7 @@ using Serilog;
 using Serilog.Events;
 using Serilog.Formatting.Compact;
 using TradingBot.Application.Account;
+using TradingBot.Application.Charting;
 using TradingBot.Application.Configuration;
 using TradingBot.Application.Dashboard;
 using TradingBot.Application.Diagnostics;
@@ -192,9 +193,16 @@ builder.Services.AddSingleton<OrderExecutionCoordinator>();
 builder.Services.AddSingleton(new PolicyEngine(SafetyCeilings.Default, OperatingMode.Simulation, startedAtUtc));
 builder.Services.AddSingleton<DashboardSnapshotService>();
 
+// Stage 32: settings editor and chart panels. PolicySettingsService/ChartDataService are thin
+// facades over the already-registered PolicyEngine/IKlineHistoryClient — no new I/O ports.
+builder.Services.AddSingleton<PolicySettingsService>();
+builder.Services.AddSingleton<ChartDataService>();
+
 builder.Services.AddHostedService<Worker>();
 builder.Services.AddHostedService<IpcHealthHostedService>();
 builder.Services.AddHostedService<IpcDashboardHostedService>();
+builder.Services.AddHostedService<IpcPolicyHostedService>();
+builder.Services.AddHostedService<IpcChartHostedService>();
 
 var host = builder.Build();
 await host.RunAsync().ConfigureAwait(false);

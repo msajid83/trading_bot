@@ -5,6 +5,42 @@ All notable changes to this project are documented in this file. Format follows
 
 ## [Unreleased]
 
+### Added — Stage 32: Charts, Strategy Settings, and Risk Settings
+
+- `Application.Configuration.PolicySettingsService` — a thin facade over `PolicyEngine` (built
+  stage 06, registered in the Service host stage 31): query the current `EffectivePolicy` and its
+  full versioned change history, apply an operator override, or roll back to a previous version.
+  Converts raw operator input into Domain value objects and reports construction/rollback
+  failures as a `PolicyChangeResult` rather than propagating — `PolicyEngine`'s own clamping logic
+  is untouched and remains the sole source of truth for what's safe.
+- `Application.Charting.ChartDataService` — real, on-demand OHLCV candle fetch for one symbol via
+  the already-wired `IKlineHistoryClient`, reused from stage 31's dashboard scanner.
+- `Contracts.Ipc`: a policy channel (`PolicyRequest`/`PolicyResponse`, `PolicySnapshotDto` with
+  per-field `EffectiveSettingDto` showing each setting's source, `PolicyChangeRecordDto` history)
+  and a chart channel (`ChartRequest`/`ChartResponse`, `ChartCandleDto`, `TradeMarkerDto`) — two
+  new named pipes mirroring the existing Health/Dashboard pattern. Trade markers are always
+  reported unavailable (`TradeMarkersAvailable = false`) — no persisted trade history exists
+  anywhere in this codebase yet, the same honest-unavailable reasoning ADR 0032 already applied to
+  the dashboard's exposure/P&L panels.
+- `Service.IpcPolicyHostedService`/`IpcChartHostedService` — host the two new pipes, mapping
+  Application-level results onto wire DTOs; `Program.cs` registers `PolicySettingsService`/
+  `ChartDataService` as thin facades over already-registered ports.
+- `Desktop.Charting.ChartRenderer`/`CandleShape` — a pure, hand-written (no third-party charting
+  library) function converting a candle series into pixel-space candlestick geometry for direct
+  XAML binding, continuing the `Mvvm/ObservableObject`/`RelayCommand` precedent of small, focused,
+  hand-written UI plumbing over a new package dependency.
+- `Desktop.ViewModels.ChartViewModel`/`SettingsViewModel` — new, independent view models (Dashboard
+  from stage 31 unchanged); `MainWindow` restructured into a three-tab `TabControl` (Dashboard/
+  Chart/Settings), each tab bound to its own view model. The settings tab shows every policy
+  field's effective value and source, a change-history grid, an override submission form with
+  client-side parse validation, and a rollback-by-version control.
+- No changes to any Domain type; `PolicyEngine` itself is completely unchanged — this stage is a
+  UI/IPC layer over already-tested stage 06 logic.
+- 46 new tests across four projects covering normal, boundary, failure, concurrency, and recovery
+  scenarios, with hand-verified candlestick geometry. Full solution: 1552 tests passing,
+  0 warnings, 0 errors; `TradingBot.ArchitectureTests` unchanged at 9 tests.
+- ADR 0033 (charts, strategy settings, and risk settings).
+
 ### Added — Stage 31: Windows Dashboard and Market Scanner
 
 - `Contracts.Ipc.DashboardSnapshotRequest`/`DashboardSnapshotResponse`/`BalanceDto`/

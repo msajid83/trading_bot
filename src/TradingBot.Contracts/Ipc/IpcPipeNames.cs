@@ -8,4 +8,10 @@ public static class IpcPipeNames
 
     /// <summary>The dashboard-snapshot query/response channel.</summary>
     public const string Dashboard = "TradingBot.Ipc.Dashboard";
+
+    /// <summary>The policy settings query/apply-override/rollback channel.</summary>
+    public const string Policy = "TradingBot.Ipc.Policy";
+
+    /// <summary>The chart candle/trade-marker query channel.</summary>
+    public const string Chart = "TradingBot.Ipc.Chart";
 }

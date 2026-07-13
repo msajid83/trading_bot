@@ -8,15 +8,13 @@ namespace TradingBot.Desktop;
 /// </summary>
 public partial class MainWindow : Window
 {
-    public MainWindow()
+    public MainWindow(MainViewModel mainViewModel, ChartViewModel chartViewModel, SettingsViewModel settingsViewModel)
     {
         InitializeComponent();
-        Loaded += async (_, _) =>
-        {
-            if (DataContext is MainViewModel viewModel)
-            {
-                await viewModel.RefreshAsync().ConfigureAwait(true);
-            }
-        };
+        DataContext = mainViewModel;
+        ChartTabRoot.DataContext = chartViewModel;
+        SettingsTabRoot.DataContext = settingsViewModel;
+
+        Loaded += async (_, _) => await mainViewModel.RefreshAsync().ConfigureAwait(true);
     }
 }
