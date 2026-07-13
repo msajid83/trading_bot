@@ -5,10 +5,12 @@
         xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
         xmlns:local="clr-namespace:TradingBot.Desktop"
         xmlns:charting="clr-namespace:TradingBot.Desktop.Charting"
+        xmlns:converters="clr-namespace:TradingBot.Desktop.Converters"
         mc:Ignorable="d"
         Title="TradingBot Desktop" Height="800" Width="900">
     <Window.Resources>
         <charting:BullishToBrushConverter x:Key="BullishToBrushConverter" />
+        <converters:NullToVisibilityConverter x:Key="NullToVisibilityConverter" />
     </Window.Resources>
     <TabControl Margin="16">
 
@@ -363,6 +365,59 @@
                     <StackPanel Orientation="Horizontal" Margin="0,8,0,16">
                         <Button Content="Approve" Command="{Binding ApproveCommand}" Padding="16,6" Margin="0,0,8,0" />
                         <Button Content="Reject" Command="{Binding RejectCommand}" Padding="16,6" />
+                    </StackPanel>
+                </StackPanel>
+            </ScrollViewer>
+        </TabItem>
+
+        <!-- ==================== Alerts tab ==================== -->
+        <TabItem Header="Alerts">
+            <ScrollViewer x:Name="AlertsTabRoot" Margin="16" VerticalScrollBarVisibility="Auto">
+                <StackPanel>
+                    <Button Content="Refresh" Command="{Binding RefreshCommand}" HorizontalAlignment="Left" Padding="16,6" Margin="0,0,0,8" />
+                    <TextBlock Text="{Binding StatusMessage, StringFormat=Status: {0}}" Margin="0,0,0,16" TextWrapping="Wrap" />
+
+                    <TextBlock Text="Recent Alerts" FontSize="18" FontWeight="Bold" Margin="0,0,0,8" />
+                    <DataGrid ItemsSource="{Binding Alerts}" IsReadOnly="True" MaxHeight="250" Margin="0,0,0,16" AutoGenerateColumns="False">
+                        <DataGrid.Columns>
+                            <DataGridTextColumn Header="Severity" Binding="{Binding Severity}" />
+                            <DataGridTextColumn Header="Category" Binding="{Binding Category}" />
+                            <DataGridTextColumn Header="Title" Binding="{Binding Title}" />
+                            <DataGridTextColumn Header="Message" Binding="{Binding Message}" />
+                            <DataGridTextColumn Header="Occurred at (UTC)" Binding="{Binding OccurredAtUtc}" />
+                        </DataGrid.Columns>
+                    </DataGrid>
+
+                    <TextBlock Text="Performance Report" FontSize="18" FontWeight="Bold" Margin="0,0,0,8" />
+                    <Button Content="Generate Report" Command="{Binding GenerateReportCommand}"
+                            HorizontalAlignment="Left" Padding="16,6" Margin="0,0,0,8" />
+                    <TextBlock Text="{Binding ReportStatus}" Margin="0,0,0,8" TextWrapping="Wrap" />
+
+                    <StackPanel Visibility="{Binding Report, Converter={StaticResource NullToVisibilityConverter}}">
+                        <StackPanel Orientation="Horizontal" Margin="0,2">
+                            <TextBlock Text="Total trades: " FontWeight="SemiBold" Width="180" />
+                            <TextBlock Text="{Binding Report.TotalTrades}" />
+                        </StackPanel>
+                        <StackPanel Orientation="Horizontal" Margin="0,2">
+                            <TextBlock Text="Win rate: " FontWeight="SemiBold" Width="180" />
+                            <TextBlock Text="{Binding Report.WinRate}" />
+                        </StackPanel>
+                        <StackPanel Orientation="Horizontal" Margin="0,2">
+                            <TextBlock Text="Net return fraction: " FontWeight="SemiBold" Width="180" />
+                            <TextBlock Text="{Binding Report.NetReturnFraction}" />
+                        </StackPanel>
+                        <StackPanel Orientation="Horizontal" Margin="0,2">
+                            <TextBlock Text="Total realized P&amp;L: " FontWeight="SemiBold" Width="180" />
+                            <TextBlock Text="{Binding Report.TotalRealizedPnl}" />
+                        </StackPanel>
+                        <StackPanel Orientation="Horizontal" Margin="0,2">
+                            <TextBlock Text="Max drawdown %: " FontWeight="SemiBold" Width="180" />
+                            <TextBlock Text="{Binding Report.MaxDrawdownPercent}" />
+                        </StackPanel>
+                        <StackPanel Orientation="Horizontal" Margin="0,2">
+                            <TextBlock Text="Profit factor: " FontWeight="SemiBold" Width="180" />
+                            <TextBlock Text="{Binding Report.ProfitFactor}" />
+                        </StackPanel>
                     </StackPanel>
                 </StackPanel>
             </ScrollViewer>

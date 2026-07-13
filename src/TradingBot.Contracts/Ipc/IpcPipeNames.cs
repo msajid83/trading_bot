@@ -17,4 +17,7 @@ public static class IpcPipeNames
 
     /// <summary>The trade-control channel (pause/resume, emergency stop, approvals, re-authentication).</summary>
     public const string TradeControl = "TradingBot.Ipc.TradeControl";
+
+    /// <summary>The alerts/reports channel.</summary>
+    public const string Alerts = "TradingBot.Ipc.Alerts";
 }

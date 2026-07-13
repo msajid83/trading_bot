@@ -14,10 +14,12 @@ using TradingBot.Application.Diagnostics;
 using TradingBot.Application.Exchange;
 using TradingBot.Application.Execution;
 using TradingBot.Application.MarketData;
+using TradingBot.Application.Notifications;
 using TradingBot.Application.Persistence;
 using TradingBot.Application.Security;
 using TradingBot.Application.TradeControl;
 using TradingBot.Contracts.Process;
+using TradingBot.Domain.Alerts;
 using TradingBot.Domain.Bot;
 using TradingBot.Domain.Configuration;
 using TradingBot.Domain.Primitives;
@@ -25,6 +27,7 @@ using TradingBot.Domain.Safety;
 using TradingBot.Infrastructure.Binance;
 using TradingBot.Infrastructure.Diagnostics;
 using TradingBot.Infrastructure.Diagnostics.Logging;
+using TradingBot.Infrastructure.Notifications;
 using TradingBot.Infrastructure.Security;
 using TradingBot.Persistence;
 using TradingBot.Persistence.Audit;
@@ -217,12 +220,41 @@ builder.Services.AddSingleton<AuthorizationService>();
 builder.Services.AddSingleton<TradeApprovalQueue>();
 builder.Services.AddSingleton<TradeControlService>();
 
+// Stage 34: alerts, notifications, and reports. Every notification channel option defaults to
+// disabled — an operator opts in by configuring a real destination (webhook URL, Telegram chat
+// id, SMTP settings) and, where applicable, a credential in the DPAPI vault; nothing sends a
+// message anywhere until that happens. Windows notifications are handled entirely on the Desktop
+// side (Session 0 services cannot show interactive toasts), not registered here.
+// A dedicated HttpClient, deliberately separate from the Binance-configured one already
+// registered above (whose timeout/behavior is tuned for Binance's API, not arbitrary
+// operator-supplied webhook/Telegram/WhatsApp endpoints).
+var notificationHttpClient = new HttpClient();
+
+builder.Services.AddSingleton(WebhookNotificationOptions.Disabled);
+builder.Services.AddSingleton(TelegramNotificationOptions.Disabled);
+builder.Services.AddSingleton(EmailNotificationOptions.Disabled);
+builder.Services.AddSingleton(WhatsAppNotificationOptions.Disabled);
+builder.Services.AddSingleton<INotificationChannel>(sp => new WebhookNotificationChannel(
+    notificationHttpClient, sp.GetRequiredService<WebhookNotificationOptions>()));
+builder.Services.AddSingleton<INotificationChannel>(sp => new TelegramNotificationChannel(
+    notificationHttpClient, sp.GetRequiredService<ISecretVault>(), sp.GetRequiredService<TelegramNotificationOptions>()));
+builder.Services.AddSingleton<INotificationChannel>(sp => new SmtpEmailNotificationChannel(
+    sp.GetRequiredService<ISecretVault>(), sp.GetRequiredService<EmailNotificationOptions>()));
+builder.Services.AddSingleton<INotificationChannel>(sp => new WhatsAppWebhookNotificationChannel(
+    notificationHttpClient, sp.GetRequiredService<WhatsAppNotificationOptions>()));
+builder.Services.AddSingleton<AlertDeduplicator>();
+builder.Services.AddSingleton<AlertHistory>();
+builder.Services.AddSingleton(sp => new NotificationDispatcher(
+    sp.GetServices<INotificationChannel>(), sp.GetRequiredService<AlertDeduplicator>(), sp.GetRequiredService<AlertHistory>(),
+    suppressWindow: TimeSpan.FromMinutes(15)));
+
 builder.Services.AddHostedService<Worker>();
 builder.Services.AddHostedService<IpcHealthHostedService>();
 builder.Services.AddHostedService<IpcDashboardHostedService>();
 builder.Services.AddHostedService<IpcPolicyHostedService>();
 builder.Services.AddHostedService<IpcChartHostedService>();
 builder.Services.AddHostedService<IpcTradeControlHostedService>();
+builder.Services.AddHostedService<IpcAlertsHostedService>();
 
 var host = builder.Build();
 await host.RunAsync().ConfigureAwait(false);

@@ -5,6 +5,48 @@ All notable changes to this project are documented in this file. Format follows
 
 ## [Unreleased]
 
+### Added — Stage 34: Alerts, Notifications, and Reports
+
+- `Domain.Alerts.Alert`/`AlertDeduplicator` — a time-windowed suppressor keyed on a stable
+  `DedupeKey`, deliberately a different mechanism from `Account.UserDataEventDeduplicator`'s
+  exact-value dedup (a recurring alert condition firing repeatedly is the expected case to
+  suppress, not distinct events to deduplicate). The window is measured from the last *allowed*
+  send, not the first.
+- `Domain.Reporting.PerformanceReport`/`PerformanceReportBuilder` — win rate, realized P&L, fees,
+  max drawdown, average win/loss, profit factor, and net return, built directly from stage 28's
+  `Backtesting.BacktestTrade`/`EquityCurvePoint` lists (no dependency on `BacktestResult` or
+  `SimulatedLedgerSnapshot`, works identically for either without an adapter).
+- `Application.Notifications.NotificationDispatcher` — fans an `Alert` out to every registered
+  `INotificationChannel`; one channel throwing or failing never blocks the rest (the same
+  "collect every outcome" pattern `TradeControlService.TriggerEmergencyStopAsync` established).
+  Every alert is recorded into `AlertHistory`, suppressed or not.
+- `Infrastructure.Notifications` — four channels, each disabled by default: `WebhookNotificationChannel`,
+  `TelegramNotificationChannel` (+ `TelegramBotCredentialReader`), `SmtpEmailNotificationChannel`
+  (+ `SmtpCredentialReader`, uses the BCL's `SmtpClient` rather than a third-party mail package),
+  and `WhatsAppWebhookNotificationChannel` (the objective's "optional" adapter — a thin
+  specialization of the webhook shape). Unlike `Binance.BinanceApiCredentialReader`, the new
+  credential readers return `null` on a missing/blank credential rather than throwing — a
+  notification channel must never let a configuration gap become an unhandled exception.
+- `Contracts.Ipc.AlertsRequest`/`AlertsResponse` — one pipe, one operation-discriminated request
+  covering `GetRecentAlerts`/`GenerateReport`, mirroring the established Health/Dashboard/Policy/
+  TradeControl shape.
+- `Service.IpcAlertsHostedService` — `GenerateReport` always reports `ReportAvailable = false`
+  with a specific reason (no live orchestration loop or persisted trade history exists in this
+  build yet, the same gap ADR 0032/0033/0034 already documented). `Program.cs` registers a
+  dedicated `notificationHttpClient` (deliberately separate from the Binance-configured one, to
+  avoid a layering violation) and wires all four channels, `AlertDeduplicator`, `AlertHistory`,
+  and `NotificationDispatcher` (15-minute suppress window). `IpcTradeControlHostedService.EmergencyStop`
+  now raises a real `Critical`/`TradeControl` alert through `NotificationDispatcher` — the one
+  genuine, live-triggered alert path in this build.
+- `Desktop.ViewModels.AlertsViewModel`, `Desktop.Notifications.WindowsToastNotifier`
+  (`NotifyIcon.ShowBalloonTip`, Desktop-only since a Session 0 Windows Service has no desktop to
+  toast on), and a fifth `MainWindow` tab (recent-alerts grid, performance-report panel).
+  `AlertsViewModel` tracks seen `AlertId`s so a refresh never re-toasts an alert already shown.
+- 82 new tests across five projects covering normal, boundary, failure, concurrency, and recovery
+  scenarios. Full solution: 1683 tests passing, 0 warnings, 0 errors; `TradingBot.ArchitectureTests`
+  unchanged at 9 tests.
+- ADR 0035 (alerts, notifications, and reports).
+
 ### Added — Stage 33: Trade Control, Emergency Actions, and Approvals
 
 - `Domain.Security.Permission` gains `ApproveTradeIntent` (dangerous — commits new real capital,

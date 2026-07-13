@@ -11,13 +11,14 @@ public partial class MainWindow : Window
 {
     public MainWindow(
         MainViewModel mainViewModel, ChartViewModel chartViewModel, SettingsViewModel settingsViewModel,
-        TradeControlViewModel tradeControlViewModel)
+        TradeControlViewModel tradeControlViewModel, AlertsViewModel alertsViewModel)
     {
         InitializeComponent();
         DataContext = mainViewModel;
         ChartTabRoot.DataContext = chartViewModel;
         SettingsTabRoot.DataContext = settingsViewModel;
         TradeControlTabRoot.DataContext = tradeControlViewModel;
+        AlertsTabRoot.DataContext = alertsViewModel;
 
         Loaded += async (_, _) => await mainViewModel.RefreshAsync().ConfigureAwait(true);
     }

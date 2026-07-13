@@ -1,6 +1,7 @@
 using System.Windows;
 using TradingBot.Contracts.Ipc;
 using TradingBot.Contracts.Process;
+using TradingBot.Desktop.Notifications;
 using TradingBot.Desktop.ViewModels;
 
 namespace TradingBot.Desktop;
@@ -8,9 +9,10 @@ namespace TradingBot.Desktop;
 /// <summary>
 /// Interaction logic for App.xaml
 /// </summary>
-public partial class App : Application, IDisposable
+public partial class App : System.Windows.Application, IDisposable
 {
     private SingleInstanceGuard? _singleInstanceGuard;
+    private WindowsToastNotifier? _toastNotifier;
 
     protected override void OnStartup(StartupEventArgs e)
     {
@@ -30,11 +32,14 @@ public partial class App : Application, IDisposable
             return;
         }
 
+        _toastNotifier = new WindowsToastNotifier();
+
         var viewModel = new MainViewModel(new HealthIpcClient(), new DashboardIpcClient(), TimeProvider.System);
         var chartViewModel = new ChartViewModel(new ChartIpcClient());
         var settingsViewModel = new SettingsViewModel(new PolicyIpcClient());
         var tradeControlViewModel = new TradeControlViewModel(new TradeControlIpcClient());
-        var window = new MainWindow(viewModel, chartViewModel, settingsViewModel, tradeControlViewModel);
+        var alertsViewModel = new AlertsViewModel(new AlertsIpcClient(), _toastNotifier.Show);
+        var window = new MainWindow(viewModel, chartViewModel, settingsViewModel, tradeControlViewModel, alertsViewModel);
         MainWindow = window;
         window.Show();
     }
@@ -48,6 +53,7 @@ public partial class App : Application, IDisposable
     public void Dispose()
     {
         _singleInstanceGuard?.Dispose();
+        _toastNotifier?.Dispose();
         GC.SuppressFinalize(this);
     }
 }

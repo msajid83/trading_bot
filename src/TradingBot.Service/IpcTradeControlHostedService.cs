@@ -1,7 +1,9 @@
 using TradingBot.Application.Diagnostics;
+using TradingBot.Application.Notifications;
 using TradingBot.Application.Security;
 using TradingBot.Application.TradeControl;
 using TradingBot.Contracts.Ipc;
+using TradingBot.Domain.Alerts;
 using TradingBot.Domain.Bot;
 using TradingBot.Domain.Primitives;
 using TradingBot.Domain.Security;
@@ -17,7 +19,10 @@ namespace TradingBot.Service;
 /// or <see cref="OwnerReauthenticationService"/>. No open orders/positions are tracked anywhere
 /// in the Service yet (no live orchestration loop or persisted store — the same gap ADR 0032/0033
 /// already documented), so <c>EmergencyStop</c> here cancels/closes an honestly empty list; the
-/// mechanism is real and complete, it simply has nothing to act on yet in this build.
+/// mechanism is real and complete, it simply has nothing to act on yet in this build. A
+/// successful emergency stop is the one genuine, live-triggered <see cref="Alert"/> in this build
+/// — every other stage-34 alert source is a real but currently unfired mechanism, exactly like
+/// <c>EmergencyStopResult</c> itself was for this Service before this stage wired it up.
 /// </summary>
 public sealed partial class IpcTradeControlHostedService(
     TradeControlService tradeControlService,
@@ -25,6 +30,7 @@ public sealed partial class IpcTradeControlHostedService(
     OwnerReauthenticationService reauthenticationService,
     UserDirectory userDirectory,
     BotStateMachine botStateMachine,
+    NotificationDispatcher notificationDispatcher,
     TimeProvider timeProvider,
     ILogger<IpcTradeControlHostedService> logger,
     ICorrelationIdAccessor correlationIdAccessor)
@@ -122,6 +128,12 @@ public sealed partial class IpcTradeControlHostedService(
     {
         string reason = string.IsNullOrWhiteSpace(request.Reason) ? "Emergency stop triggered by operator." : request.Reason;
         await tradeControlService.TriggerEmergencyStopAsync([], [], now, reason, cancellationToken).ConfigureAwait(false);
+
+        Alert alert = Alert.Create(
+            AlertSeverity.Critical, AlertCategory.TradeControl, dedupeKey: "EmergencyStop",
+            title: "Emergency stop triggered", message: reason, now);
+        await notificationDispatcher.DispatchAsync(alert, now, cancellationToken).ConfigureAwait(false);
+
         return new TradeControlResponse { Success = true, BotState = botStateMachine.State.ToString() };
     }
 

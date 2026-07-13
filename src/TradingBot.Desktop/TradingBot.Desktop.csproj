@@ -4,10 +4,24 @@
     <OutputType>WinExe</OutputType>
     <TargetFramework>net10.0-windows</TargetFramework>
     <UseWPF>true</UseWPF>
+    <!-- Stage 34: WindowsToastNotifier uses NotifyIcon.ShowBalloonTip — the simplest BCL-adjacent
+         way to raise a native Windows notification from a WPF app, consistent with this
+         codebase's established BCL-over-third-party-package preference (see ADR 0032/0035). -->
+    <UseWindowsForms>true</UseWindowsForms>
   </PropertyGroup>
 
   <ItemGroup>
     <ProjectReference Include="..\TradingBot.Contracts\TradingBot.Contracts.csproj" />
+  </ItemGroup>
+
+  <!-- UseWindowsForms implicitly globally-usings System.Windows.Forms/System.Drawing, which
+       collide with WPF's System.Windows/System.Windows.Media for several type names (Application,
+       MessageBox, Brush, ...). Removing just those two implicit usings keeps every existing WPF
+       call site unqualified and only requires WindowsToastNotifier.cs (the sole WinForms
+       consumer) to qualify its own types explicitly. -->
+  <ItemGroup>
+    <Using Remove="System.Windows.Forms" />
+    <Using Remove="System.Drawing" />
   </ItemGroup>
 
   <ItemGroup>
