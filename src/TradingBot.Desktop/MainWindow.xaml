@@ -5,76 +5,113 @@
         xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
         xmlns:local="clr-namespace:TradingBot.Desktop"
         mc:Ignorable="d"
-        Title="TradingBot Desktop" Height="450" Width="800">
-    <Grid Margin="16">
-        <Grid.RowDefinitions>
-            <RowDefinition Height="Auto" />
-            <RowDefinition Height="Auto" />
-            <RowDefinition Height="Auto" />
-            <RowDefinition Height="Auto" />
-            <RowDefinition Height="Auto" />
-            <RowDefinition Height="Auto" />
-            <RowDefinition Height="Auto" />
-            <RowDefinition Height="Auto" />
-            <RowDefinition Height="Auto" />
-            <RowDefinition Height="Auto" />
-            <RowDefinition Height="Auto" />
-            <RowDefinition Height="*" />
-        </Grid.RowDefinitions>
+        Title="TradingBot Desktop" Height="800" Width="900">
+    <DockPanel Margin="16">
+        <Button DockPanel.Dock="Top" Content="Refresh" Command="{Binding RefreshCommand}"
+                HorizontalAlignment="Left" Padding="16,6" Margin="0,0,0,16" />
 
-        <TextBlock Grid.Row="0" Text="TradingBot — Service Connection" FontSize="20" FontWeight="Bold" Margin="0,0,0,16" />
+        <ScrollViewer VerticalScrollBarVisibility="Auto">
+            <StackPanel>
 
-        <StackPanel Grid.Row="1" Orientation="Horizontal" Margin="0,4">
-            <TextBlock Text="Connection: " FontWeight="SemiBold" Width="180" />
-            <TextBlock Text="{Binding ConnectionStatus}" />
-        </StackPanel>
+                <!-- Connection / Health -->
+                <TextBlock Text="Service Connection" FontSize="18" FontWeight="Bold" Margin="0,0,0,8" />
+                <StackPanel Orientation="Horizontal" Margin="0,2">
+                    <TextBlock Text="Connection: " FontWeight="SemiBold" Width="200" />
+                    <TextBlock Text="{Binding ConnectionStatus}" />
+                </StackPanel>
+                <StackPanel Orientation="Horizontal" Margin="0,2">
+                    <TextBlock Text="Bot state: " FontWeight="SemiBold" Width="200" />
+                    <TextBlock Text="{Binding BotState}" />
+                </StackPanel>
+                <StackPanel Orientation="Horizontal" Margin="0,2">
+                    <TextBlock Text="Healthy: " FontWeight="SemiBold" Width="200" />
+                    <TextBlock Text="{Binding IsHealthy}" />
+                </StackPanel>
+                <StackPanel Orientation="Horizontal" Margin="0,2">
+                    <TextBlock Text="Live: " FontWeight="SemiBold" Width="200" />
+                    <TextBlock Text="{Binding IsLive}" />
+                </StackPanel>
+                <StackPanel Orientation="Horizontal" Margin="0,2">
+                    <TextBlock Text="Ready: " FontWeight="SemiBold" Width="200" />
+                    <TextBlock Text="{Binding IsReady}" />
+                </StackPanel>
+                <StackPanel Orientation="Horizontal" Margin="0,2">
+                    <TextBlock Text="CPU usage: " FontWeight="SemiBold" Width="200" />
+                    <TextBlock Text="{Binding CpuUsagePercent, StringFormat={}{0:0.##}%}" />
+                </StackPanel>
+                <StackPanel Orientation="Horizontal" Margin="0,2">
+                    <TextBlock Text="Working set (bytes): " FontWeight="SemiBold" Width="200" />
+                    <TextBlock Text="{Binding WorkingSetBytes}" />
+                </StackPanel>
+                <StackPanel Orientation="Horizontal" Margin="0,2">
+                    <TextBlock Text="Disk free (bytes): " FontWeight="SemiBold" Width="200" />
+                    <TextBlock Text="{Binding DiskFreeBytes}" />
+                </StackPanel>
+                <StackPanel Orientation="Horizontal" Margin="0,2">
+                    <TextBlock Text="Recovered from unclean shutdown: " FontWeight="SemiBold" Width="200" />
+                    <TextBlock Text="{Binding RecoveredFromUncleanShutdown}" />
+                </StackPanel>
+                <StackPanel Orientation="Horizontal" Margin="0,2,0,16">
+                    <TextBlock Text="Last updated (UTC): " FontWeight="SemiBold" Width="200" />
+                    <TextBlock Text="{Binding LastUpdatedUtc}" />
+                </StackPanel>
 
-        <StackPanel Grid.Row="2" Orientation="Horizontal" Margin="0,4">
-            <TextBlock Text="Bot state: " FontWeight="SemiBold" Width="180" />
-            <TextBlock Text="{Binding BotState}" />
-        </StackPanel>
+                <!-- Overview -->
+                <TextBlock Text="Overview" FontSize="18" FontWeight="Bold" Margin="0,0,0,8" />
+                <StackPanel Orientation="Horizontal" Margin="0,2,0,16">
+                    <TextBlock Text="Operating mode: " FontWeight="SemiBold" Width="200" />
+                    <TextBlock Text="{Binding OperatingMode}" />
+                </StackPanel>
 
-        <StackPanel Grid.Row="3" Orientation="Horizontal" Margin="0,4">
-            <TextBlock Text="Healthy: " FontWeight="SemiBold" Width="180" />
-            <TextBlock Text="{Binding IsHealthy}" />
-        </StackPanel>
+                <!-- Balances -->
+                <TextBlock Text="Balances" FontSize="18" FontWeight="Bold" Margin="0,0,0,8" />
+                <TextBlock Text="{Binding BalancesStatus}" Margin="0,0,0,4" />
+                <DataGrid ItemsSource="{Binding Balances}" AutoGenerateColumns="True" IsReadOnly="True"
+                          MaxHeight="150" Margin="0,0,0,16" />
 
-        <StackPanel Grid.Row="4" Orientation="Horizontal" Margin="0,4">
-            <TextBlock Text="Live: " FontWeight="SemiBold" Width="180" />
-            <TextBlock Text="{Binding IsLive}" />
-        </StackPanel>
+                <!-- Market Scanner -->
+                <TextBlock Text="Market Scanner" FontSize="18" FontWeight="Bold" Margin="0,0,0,8" />
+                <TextBlock Text="{Binding ScannerStatus}" Margin="0,0,0,4" />
+                <DataGrid ItemsSource="{Binding Scanner}" IsReadOnly="True" MaxHeight="150" Margin="0,0,0,16" AutoGenerateColumns="False">
+                    <DataGrid.Columns>
+                        <DataGridTextColumn Header="Symbol" Binding="{Binding Symbol}" />
+                        <DataGridTextColumn Header="Last price" Binding="{Binding LastPrice}" />
+                        <DataGridTextColumn Header="Change %" Binding="{Binding PriceChangePercent, StringFormat={}{0:0.##}}" />
+                        <DataGridTextColumn Header="Volume" Binding="{Binding VolumeSum}" />
+                    </DataGrid.Columns>
+                </DataGrid>
 
-        <StackPanel Grid.Row="5" Orientation="Horizontal" Margin="0,4">
-            <TextBlock Text="Ready: " FontWeight="SemiBold" Width="180" />
-            <TextBlock Text="{Binding IsReady}" />
-        </StackPanel>
+                <!-- Data Quality -->
+                <TextBlock Text="Data Quality" FontSize="18" FontWeight="Bold" Margin="0,0,0,8" />
+                <TextBlock Text="{Binding DataQualityStatus}" Margin="0,0,0,4" />
+                <DataGrid ItemsSource="{Binding Scanner}" IsReadOnly="True" MaxHeight="150" Margin="0,0,0,16" AutoGenerateColumns="False">
+                    <DataGrid.Columns>
+                        <DataGridTextColumn Header="Symbol" Binding="{Binding Symbol}" />
+                        <DataGridTextColumn Header="Last candle age (s)" Binding="{Binding LastCandleAgeSeconds, StringFormat={}{0:0.#}}" />
+                        <DataGridTextColumn Header="Stale" Binding="{Binding IsStale}" />
+                    </DataGrid.Columns>
+                </DataGrid>
 
-        <StackPanel Grid.Row="6" Orientation="Horizontal" Margin="0,4">
-            <TextBlock Text="CPU usage: " FontWeight="SemiBold" Width="180" />
-            <TextBlock Text="{Binding CpuUsagePercent, StringFormat={}{0:0.##}%}" />
-        </StackPanel>
+                <!-- Not yet available panels -->
+                <TextBlock Text="Exposure" FontSize="18" FontWeight="Bold" Margin="0,0,0,8" />
+                <TextBlock Text="{Binding ExposureStatus}" Margin="0,0,0,16" TextWrapping="Wrap" />
 
-        <StackPanel Grid.Row="7" Orientation="Horizontal" Margin="0,4">
-            <TextBlock Text="Working set (bytes): " FontWeight="SemiBold" Width="180" />
-            <TextBlock Text="{Binding WorkingSetBytes}" />
-        </StackPanel>
+                <TextBlock Text="P&amp;L" FontSize="18" FontWeight="Bold" Margin="0,0,0,8" />
+                <TextBlock Text="{Binding PnlStatus}" Margin="0,0,0,16" TextWrapping="Wrap" />
 
-        <StackPanel Grid.Row="8" Orientation="Horizontal" Margin="0,4">
-            <TextBlock Text="Disk free (bytes): " FontWeight="SemiBold" Width="180" />
-            <TextBlock Text="{Binding DiskFreeBytes}" />
-        </StackPanel>
+                <TextBlock Text="Regime" FontSize="18" FontWeight="Bold" Margin="0,0,0,8" />
+                <TextBlock Text="{Binding RegimeStatus}" Margin="0,0,0,16" TextWrapping="Wrap" />
 
-        <StackPanel Grid.Row="9" Orientation="Horizontal" Margin="0,4">
-            <TextBlock Text="Recovered from unclean shutdown: " FontWeight="SemiBold" Width="180" />
-            <TextBlock Text="{Binding RecoveredFromUncleanShutdown}" />
-        </StackPanel>
+                <TextBlock Text="Signals" FontSize="18" FontWeight="Bold" Margin="0,0,0,8" />
+                <TextBlock Text="{Binding SignalsStatus}" Margin="0,0,0,16" TextWrapping="Wrap" />
 
-        <StackPanel Grid.Row="10" Orientation="Horizontal" Margin="0,4,0,16">
-            <TextBlock Text="Last updated (UTC): " FontWeight="SemiBold" Width="180" />
-            <TextBlock Text="{Binding LastUpdatedUtc}" />
-        </StackPanel>
+                <TextBlock Text="Rejected Opportunities" FontSize="18" FontWeight="Bold" Margin="0,0,0,8" />
+                <TextBlock Text="{Binding RejectedOpportunitiesStatus}" Margin="0,0,0,16" TextWrapping="Wrap" />
 
-        <Button Grid.Row="11" Content="Refresh" Command="{Binding RefreshCommand}"
-                HorizontalAlignment="Left" Padding="16,6" VerticalAlignment="Top" />
-    </Grid>
+                <TextBlock Text="Circuit Breakers" FontSize="18" FontWeight="Bold" Margin="0,0,0,8" />
+                <TextBlock Text="{Binding BreakersStatus}" Margin="0,0,0,16" TextWrapping="Wrap" />
+
+            </StackPanel>
+        </ScrollViewer>
+    </DockPanel>
 </Window>

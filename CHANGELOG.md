@@ -5,6 +5,37 @@ All notable changes to this project are documented in this file. Format follows
 
 ## [Unreleased]
 
+### Added — Stage 31: Windows Dashboard and Market Scanner
+
+- `Contracts.Ipc.DashboardSnapshotRequest`/`DashboardSnapshotResponse`/`BalanceDto`/
+  `ScannerEntryDto`, `IDashboardIpcClient`/`DashboardIpcClient`/`DashboardIpcServer` — a second,
+  independent named pipe (`IpcPipeNames.Dashboard`) alongside the existing health channel, same
+  framing/ACL/accept-loop shape as `HealthIpcServer`/`HealthIpcClient`, kept separate so a slow
+  dashboard aggregation (real account/candle fetches) can never delay a health probe.
+- `Application.Dashboard.DashboardSnapshotService` — composes overview/health (`BotStateMachine`,
+  `HeartbeatTracker`, `ReadinessService` — already real since stage 07/08), balances (a real,
+  signed `IAccountClient` query), and a market scanner + data-quality view (real, on-demand
+  candles fetched via `IKlineHistoryClient` for `Configuration.TradingPolicy.AllowedSymbols`).
+  Exposure, P&L, regime, signals, rejected opportunities, and circuit breakers are each reported
+  through an explicit `*Available`/`*UnavailableReason` pair rather than a fabricated empty value
+  — no live strategy/risk/execution orchestration loop or persisted trade/position history exists
+  in this codebase yet to produce them; see ADR 0032.
+- `Service.IpcDashboardHostedService` — hosts the dashboard pipe, mapping the Application-level
+  snapshot onto the wire DTO, the same separation `IpcHealthHostedService` already keeps from
+  `ReadinessService`. `Program.cs` registers `PolicyEngine` (Application, built stage 06) in the
+  Service host for the first time, defaulting to `OperatingMode.Simulation` with an empty
+  `AllowedSymbols` watchlist — the same conservative-base-default posture used everywhere else.
+- `Desktop.MainViewModel` extended with dashboard properties (operating mode, balances, scanner,
+  data quality, and the six honestly-unavailable panels) and a combined refresh that queries both
+  IPC channels independently, so one channel's failure never corrupts the other's already-
+  populated state; `MainWindow.xaml` restructured into a scrollable, sectioned layout with one
+  panel per dashboard concern.
+- 34 new tests across four projects covering normal, boundary, failure, concurrency, and recovery
+  scenarios, plus new fakes (`FakeAccountClient`, `FakeKlineHistoryClient`, `FakeDashboardIpcClient`).
+  Full solution: 1506 tests passing, 0 warnings, 0 errors; `TradingBot.ArchitectureTests` unchanged
+  at 9 tests.
+- ADR 0032 (Windows dashboard and market scanner).
+
 ### Added — Stage 30: Paper Trading and Shadow Mode
 
 - `Domain.PaperTrading.PaperTradingEngine` — live-data simulated execution: processes one

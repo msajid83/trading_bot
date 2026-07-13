@@ -30,7 +30,7 @@ public partial class App : Application, IDisposable
             return;
         }
 
-        var viewModel = new MainViewModel(new HealthIpcClient(), TimeProvider.System);
+        var viewModel = new MainViewModel(new HealthIpcClient(), new DashboardIpcClient(), TimeProvider.System);
         var window = new MainWindow { DataContext = viewModel };
         MainWindow = window;
         window.Show();

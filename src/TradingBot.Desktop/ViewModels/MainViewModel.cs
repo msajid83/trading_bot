@@ -6,14 +6,19 @@ using TradingBot.Desktop.Mvvm;
 namespace TradingBot.Desktop.ViewModels;
 
 /// <summary>
-/// Backs the main window's minimal health display: connect to the Service over IPC, show what
-/// it reports, and let the operator manually refresh. The full dashboard (charts, market
-/// scanner, strategy controls) is stage 31/32 — this stage's UI surface is deliberately limited
-/// to proving the IPC channel actually works end to end.
+/// Backs the main window's dashboard: connect to the Service over IPC and show everything it can
+/// honestly report — process health (stage 07/08) plus overview, balances, market scanner, and
+/// data-quality status (stage 31). Exposure, P&amp;L, regime, signals, rejected opportunities,
+/// and circuit breakers are surfaced too, each showing the Service's own explanation for why that
+/// data has nothing to report yet, rather than being silently omitted or showing fabricated
+/// values — see <c>Application.Dashboard.DashboardSnapshot</c>'s own doc comment and ADR 0032.
+/// One "Refresh" action updates both the health and dashboard channels together, since an
+/// operator watching this window cares about the combined picture, not two separately-timed ones.
 /// </summary>
 public sealed class MainViewModel : ObservableObject
 {
     private readonly IHealthIpcClient _healthIpcClient;
+    private readonly IDashboardIpcClient _dashboardIpcClient;
     private readonly TimeProvider _timeProvider;
 
     private string _connectionStatus = "Not connected";
@@ -27,9 +32,23 @@ public sealed class MainViewModel : ObservableObject
     private long? _workingSetBytes;
     private long? _diskFreeBytes;
 
-    public MainViewModel(IHealthIpcClient healthIpcClient, TimeProvider timeProvider)
+    private string? _operatingMode;
+    private string _balancesStatus = "Not fetched yet";
+    private IReadOnlyList<BalanceDto> _balances = [];
+    private string _scannerStatus = "Not fetched yet";
+    private IReadOnlyList<ScannerEntryDto> _scanner = [];
+    private string _dataQualityStatus = "Not fetched yet";
+    private string _exposureStatus = "Not fetched yet";
+    private string _pnlStatus = "Not fetched yet";
+    private string _regimeStatus = "Not fetched yet";
+    private string _signalsStatus = "Not fetched yet";
+    private string _rejectedOpportunitiesStatus = "Not fetched yet";
+    private string _breakersStatus = "Not fetched yet";
+
+    public MainViewModel(IHealthIpcClient healthIpcClient, IDashboardIpcClient dashboardIpcClient, TimeProvider timeProvider)
     {
         _healthIpcClient = healthIpcClient;
+        _dashboardIpcClient = dashboardIpcClient;
         _timeProvider = timeProvider;
         RefreshCommand = new RelayCommand(RefreshAsync);
     }
@@ -94,6 +113,80 @@ public sealed class MainViewModel : ObservableObject
         private set => SetProperty(ref _diskFreeBytes, value);
     }
 
+    public string? OperatingMode
+    {
+        get => _operatingMode;
+        private set => SetProperty(ref _operatingMode, value);
+    }
+
+    public string BalancesStatus
+    {
+        get => _balancesStatus;
+        private set => SetProperty(ref _balancesStatus, value);
+    }
+
+    public IReadOnlyList<BalanceDto> Balances
+    {
+        get => _balances;
+        private set => SetProperty(ref _balances, value);
+    }
+
+    public string ScannerStatus
+    {
+        get => _scannerStatus;
+        private set => SetProperty(ref _scannerStatus, value);
+    }
+
+    /// <summary>Also backs the data-quality panel (age/staleness columns) — both panels read the
+    /// same real, on-demand candle fetch; see <see cref="DashboardSnapshotResponse"/>'s doc comment.</summary>
+    public IReadOnlyList<ScannerEntryDto> Scanner
+    {
+        get => _scanner;
+        private set => SetProperty(ref _scanner, value);
+    }
+
+    public string DataQualityStatus
+    {
+        get => _dataQualityStatus;
+        private set => SetProperty(ref _dataQualityStatus, value);
+    }
+
+    public string ExposureStatus
+    {
+        get => _exposureStatus;
+        private set => SetProperty(ref _exposureStatus, value);
+    }
+
+    public string PnlStatus
+    {
+        get => _pnlStatus;
+        private set => SetProperty(ref _pnlStatus, value);
+    }
+
+    public string RegimeStatus
+    {
+        get => _regimeStatus;
+        private set => SetProperty(ref _regimeStatus, value);
+    }
+
+    public string SignalsStatus
+    {
+        get => _signalsStatus;
+        private set => SetProperty(ref _signalsStatus, value);
+    }
+
+    public string RejectedOpportunitiesStatus
+    {
+        get => _rejectedOpportunitiesStatus;
+        private set => SetProperty(ref _rejectedOpportunitiesStatus, value);
+    }
+
+    public string BreakersStatus
+    {
+        get => _breakersStatus;
+        private set => SetProperty(ref _breakersStatus, value);
+    }
+
     public ICommand RefreshCommand { get; }
 
     public async Task RefreshAsync()
@@ -102,20 +195,20 @@ public sealed class MainViewModel : ObservableObject
 
         try
         {
-            HealthStatusResponse response = await _healthIpcClient
+            HealthStatusResponse health = await _healthIpcClient
                 .GetHealthStatusAsync(TimeSpan.FromSeconds(5), CancellationToken.None)
                 .ConfigureAwait(true);
 
             ConnectionStatus = "Connected";
-            BotState = response.BotState;
-            IsHealthy = response.IsHealthy;
-            RecoveredFromUncleanShutdown = response.RecoveredFromUncleanShutdown;
+            BotState = health.BotState;
+            IsHealthy = health.IsHealthy;
+            RecoveredFromUncleanShutdown = health.RecoveredFromUncleanShutdown;
             LastUpdatedUtc = _timeProvider.GetUtcNow();
-            IsLive = response.IsLive;
-            IsReady = response.IsReady;
-            CpuUsagePercent = response.CpuUsagePercent;
-            WorkingSetBytes = response.WorkingSetBytes;
-            DiskFreeBytes = response.DiskFreeBytes;
+            IsLive = health.IsLive;
+            IsReady = health.IsReady;
+            CpuUsagePercent = health.CpuUsagePercent;
+            WorkingSetBytes = health.WorkingSetBytes;
+            DiskFreeBytes = health.DiskFreeBytes;
         }
         catch (Exception ex) when (ex is TimeoutException or IOException or UnauthorizedAccessException)
         {
@@ -129,6 +222,52 @@ public sealed class MainViewModel : ObservableObject
             CpuUsagePercent = null;
             WorkingSetBytes = null;
             DiskFreeBytes = null;
+        }
+
+        try
+        {
+            DashboardSnapshotResponse dashboard = await _dashboardIpcClient
+                .GetDashboardSnapshotAsync(TimeSpan.FromSeconds(5), CancellationToken.None)
+                .ConfigureAwait(true);
+
+            OperatingMode = dashboard.OperatingMode;
+
+            BalancesStatus = dashboard.BalancesAvailable ? "Available" : $"Unavailable: {dashboard.BalancesUnavailableReason}";
+            Balances = dashboard.Balances;
+
+            ScannerStatus = dashboard.ScannerAvailable
+                ? dashboard.Scanner.Count == 0 ? "Available (no symbols configured)" : "Available"
+                : $"Unavailable: {dashboard.ScannerUnavailableReason}";
+            Scanner = dashboard.Scanner;
+
+            DataQualityStatus = dashboard.DataQualityAvailable
+                ? dashboard.Scanner.Count == 0 ? "Available (no symbols configured)" : "Available"
+                : $"Unavailable: {dashboard.DataQualityUnavailableReason}";
+
+            ExposureStatus = dashboard.ExposureAvailable ? "Available" : $"Unavailable: {dashboard.ExposureUnavailableReason}";
+            PnlStatus = dashboard.PnlAvailable ? "Available" : $"Unavailable: {dashboard.PnlUnavailableReason}";
+            RegimeStatus = dashboard.RegimeAvailable ? "Available" : $"Unavailable: {dashboard.RegimeUnavailableReason}";
+            SignalsStatus = dashboard.SignalsAvailable ? "Available" : $"Unavailable: {dashboard.SignalsUnavailableReason}";
+            RejectedOpportunitiesStatus = dashboard.RejectedOpportunitiesAvailable
+                ? "Available"
+                : $"Unavailable: {dashboard.RejectedOpportunitiesUnavailableReason}";
+            BreakersStatus = dashboard.BreakersAvailable ? "Available" : $"Unavailable: {dashboard.BreakersUnavailableReason}";
+        }
+        catch (Exception ex) when (ex is TimeoutException or IOException or UnauthorizedAccessException)
+        {
+            const string disconnected = "Disconnected from Service";
+            OperatingMode = null;
+            BalancesStatus = disconnected;
+            Balances = [];
+            ScannerStatus = disconnected;
+            Scanner = [];
+            DataQualityStatus = disconnected;
+            ExposureStatus = disconnected;
+            PnlStatus = disconnected;
+            RegimeStatus = disconnected;
+            SignalsStatus = disconnected;
+            RejectedOpportunitiesStatus = disconnected;
+            BreakersStatus = disconnected;
         }
     }
 }

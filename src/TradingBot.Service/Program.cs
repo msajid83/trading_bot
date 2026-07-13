@@ -7,6 +7,8 @@ using Serilog;
 using Serilog.Events;
 using Serilog.Formatting.Compact;
 using TradingBot.Application.Account;
+using TradingBot.Application.Configuration;
+using TradingBot.Application.Dashboard;
 using TradingBot.Application.Diagnostics;
 using TradingBot.Application.Exchange;
 using TradingBot.Application.Execution;
@@ -15,6 +17,7 @@ using TradingBot.Application.Persistence;
 using TradingBot.Application.Security;
 using TradingBot.Contracts.Process;
 using TradingBot.Domain.Bot;
+using TradingBot.Domain.Configuration;
 using TradingBot.Domain.Primitives;
 using TradingBot.Infrastructure.Binance;
 using TradingBot.Infrastructure.Diagnostics;
@@ -179,8 +182,19 @@ builder.Services.AddSingleton<IOrderGatewayClient>(sp =>
 });
 builder.Services.AddSingleton<OrderExecutionCoordinator>();
 
+// Stage 31: the dashboard needs an operating mode/policy to report and a symbol watchlist to
+// scan. PolicyEngine (Application, built stage 06) has had no consumer in the Service host until
+// now; it starts from the conservative base default profile (OperatingMode.Simulation, live
+// trading disabled, an empty AllowedSymbols list) — the same safe-by-default posture every other
+// stage in this codebase defaults to. An operator configures a real watchlist through the
+// existing ConfigurationImporter/PolicyEngine.ApplyUserOverride path, not through anything new
+// added in this stage.
+builder.Services.AddSingleton(new PolicyEngine(SafetyCeilings.Default, OperatingMode.Simulation, startedAtUtc));
+builder.Services.AddSingleton<DashboardSnapshotService>();
+
 builder.Services.AddHostedService<Worker>();
 builder.Services.AddHostedService<IpcHealthHostedService>();
+builder.Services.AddHostedService<IpcDashboardHostedService>();
 
 var host = builder.Build();
 await host.RunAsync().ConfigureAwait(false);
