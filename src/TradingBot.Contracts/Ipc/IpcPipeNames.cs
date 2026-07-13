@@ -14,4 +14,7 @@ public static class IpcPipeNames
 
     /// <summary>The chart candle/trade-marker query channel.</summary>
     public const string Chart = "TradingBot.Ipc.Chart";
+
+    /// <summary>The trade-control channel (pause/resume, emergency stop, approvals, re-authentication).</summary>
+    public const string TradeControl = "TradingBot.Ipc.TradeControl";
 }

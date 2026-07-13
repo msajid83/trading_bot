@@ -5,6 +5,50 @@ All notable changes to this project are documented in this file. Format follows
 
 ## [Unreleased]
 
+### Added — Stage 33: Trade Control, Emergency Actions, and Approvals
+
+- `Domain.Security.Permission` gains `ApproveTradeIntent` (dangerous — commits new real capital,
+  same tier as `ActivateLiveMode`) and `ManageTradeExecution` (not dangerous — pause/resume/
+  cancel/controlled-close only ever pause, remove, or reduce existing exposure, the same
+  reasoning `Permission.EmergencyStop` already established: a risk-reducing action must never be
+  made harder to invoke).
+- `Application.TradeControl.TradeControlService` — orchestrates pause/resume
+  (`Bot.BotStateMachine.Pause`/`Resume`), order cancellation
+  (`Execution.OrderExecutionCoordinator.CancelAsync`), operator-initiated controlled close (a
+  full-quantity opposite-side market order, deliberately bypassing entry-oriented pre-trade risk
+  checks since it can only ever shrink an existing position), a latched emergency stop (both
+  `BotStateMachine` and `Safety.SafetyStateMachine` into `EmergencyStopped` — only exitable via a
+  full restart), and an `OperatingMode`-aware routing decision for risk-approved trade intents:
+  `LiveAutonomous` submits immediately, `LiveManual` queues in the new `TradeApprovalQueue` for
+  operator sign-off. Every capability delegates to logic that already existed before this stage —
+  this class adds only routing and sequencing, never a second copy of any rule.
+- `Contracts.Ipc.TradeControlRequest`/`TradeControlResponse` — one pipe, one operation-
+  discriminated request covering Pause/Resume/EmergencyStop/GetPendingApprovals/
+  ApproveTradeIntent/RejectTradeIntent/RequestReauthChallenge/VerifyReauthChallenge, mirroring
+  stage 32's `PolicyRequest` shape.
+- `Service.IpcTradeControlHostedService` — resolves the acting subject's role via
+  `Application.Security.UserDirectory` (fail closed: an unrecognized subject is denied) and
+  authorizes every action via `AuthorizationService` before dispatching. `Program.cs` registers
+  `SafetyStateMachine` (constructed but never registered until now) and the complete owner
+  re-authentication system (`UserDirectory`, `IWindowsIdentityProvider`,
+  `IOwnerCredentialVerifier`, `OwnerReauthenticationService`, `AuthorizationService`) for the
+  first time — all built in an earlier security-standards stage with zero consumers until now.
+- `Desktop.ViewModels.TradeControlViewModel` and a fourth `MainWindow` tab: pause/resume controls,
+  a latched Emergency Stop button (no re-authentication, by design), the owner re-authentication
+  challenge/verify flow via a `PasswordBox`, and the pending-approvals grid with Approve/Reject.
+- No changes to `TradeIntent`'s state machine, `BotStateMachine`, `SafetyStateMachine`,
+  `OrderExecutionCoordinator`, or any existing Security type — every one is reused exactly as
+  already built and tested; no new `TradeIntentState` was added ("pending operator approval" is
+  tracked entirely by `TradeApprovalQueue`'s own membership, not the intent itself).
+- No open orders/positions are tracked anywhere yet (no live orchestration loop or persisted
+  store — the same gap ADR 0032/0033 already documented), so `EmergencyStop` currently cancels/
+  closes an honestly empty list; the mechanism is real and fully tested directly against
+  `TradeControlService`, it simply has nothing to act on yet in this build.
+- 48 new tests across four projects covering normal, boundary, failure, concurrency, and recovery
+  scenarios. Full solution: 1600 tests passing, 0 warnings, 0 errors; `TradingBot.ArchitectureTests`
+  unchanged at 9 tests.
+- ADR 0034 (trade control, emergency actions, and approvals).
+
 ### Added — Stage 32: Charts, Strategy Settings, and Risk Settings
 
 - `Application.Configuration.PolicySettingsService` — a thin facade over `PolicyEngine` (built

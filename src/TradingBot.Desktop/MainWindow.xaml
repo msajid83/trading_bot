@@ -301,5 +301,72 @@
             </Grid>
         </TabItem>
 
+        <!-- ==================== Trade Control tab ==================== -->
+        <TabItem Header="Trade Control">
+            <ScrollViewer x:Name="TradeControlTabRoot" Margin="16" VerticalScrollBarVisibility="Auto">
+                <StackPanel>
+                    <Button Content="Refresh" Command="{Binding RefreshCommand}" HorizontalAlignment="Left" Padding="16,6" Margin="0,0,0,8" />
+                    <TextBlock Text="{Binding StatusMessage, StringFormat=Status: {0}}" Margin="0,0,0,4" TextWrapping="Wrap" />
+                    <TextBlock Text="{Binding BotState, StringFormat=Bot state: {0}}" Margin="0,0,0,16" />
+
+                    <TextBlock Text="Pause / Resume" FontSize="18" FontWeight="Bold" Margin="0,0,0,8" />
+                    <StackPanel Orientation="Horizontal" Margin="0,2">
+                        <TextBlock Text="Reason: " Width="120" />
+                        <TextBox Text="{Binding PauseReasonInput, UpdateSourceTrigger=PropertyChanged}" Width="300" />
+                    </StackPanel>
+                    <StackPanel Orientation="Horizontal" Margin="0,8,0,16">
+                        <Button Content="Pause" Command="{Binding PauseCommand}" Padding="16,6" Margin="0,0,8,0" />
+                        <Button Content="Resume" Command="{Binding ResumeCommand}" Padding="16,6" />
+                    </StackPanel>
+
+                    <TextBlock Text="Emergency Stop" FontSize="18" FontWeight="Bold" Margin="0,0,0,8" />
+                    <TextBlock Text="Latched: once triggered, trading only resumes after a full Service restart. No re-authentication required — a safety action must never be made harder to invoke."
+                               TextWrapping="Wrap" Margin="0,0,0,8" />
+                    <StackPanel Orientation="Horizontal" Margin="0,2">
+                        <TextBlock Text="Reason: " Width="120" />
+                        <TextBox Text="{Binding EmergencyStopReasonInput, UpdateSourceTrigger=PropertyChanged}" Width="300" />
+                    </StackPanel>
+                    <Button Content="EMERGENCY STOP" Command="{Binding EmergencyStopCommand}"
+                            HorizontalAlignment="Left" Padding="16,6" Margin="0,8,0,16" Background="Firebrick" Foreground="White" FontWeight="Bold" />
+
+                    <TextBlock Text="Owner Re-authentication" FontSize="18" FontWeight="Bold" Margin="0,0,0,8" />
+                    <TextBlock Text="Approving a trade intent is dangerous and requires a fresh re-authentication grant." TextWrapping="Wrap" Margin="0,0,0,8" />
+                    <TextBlock Text="{Binding ReauthStatus}" Margin="0,0,0,4" TextWrapping="Wrap" />
+                    <Button Content="Request Challenge" Command="{Binding RequestReauthChallengeCommand}"
+                            HorizontalAlignment="Left" Padding="16,6" Margin="0,4,0,8" />
+                    <StackPanel Orientation="Horizontal" Margin="0,2">
+                        <TextBlock Text="Windows password: " Width="120" />
+                        <PasswordBox x:Name="ReauthSecretBox" Width="300" PasswordChanged="ReauthSecretBox_PasswordChanged" />
+                    </StackPanel>
+                    <Button Content="Verify" Command="{Binding VerifyReauthChallengeCommand}"
+                            HorizontalAlignment="Left" Padding="16,6" Margin="0,8,0,16" />
+
+                    <TextBlock Text="Pending Approvals (LiveManual mode)" FontSize="18" FontWeight="Bold" Margin="0,0,0,8" />
+                    <DataGrid ItemsSource="{Binding PendingApprovals}" IsReadOnly="True" MaxHeight="200" Margin="0,0,0,8" AutoGenerateColumns="False">
+                        <DataGrid.Columns>
+                            <DataGridTextColumn Header="Trade Intent Id" Binding="{Binding TradeIntentId}" />
+                            <DataGridTextColumn Header="Strategy" Binding="{Binding StrategyName}" />
+                            <DataGridTextColumn Header="Symbol" Binding="{Binding Symbol}" />
+                            <DataGridTextColumn Header="Side" Binding="{Binding Side}" />
+                            <DataGridTextColumn Header="Quantity" Binding="{Binding RequestedQuantity}" />
+                            <DataGridTextColumn Header="Rationale" Binding="{Binding Rationale}" />
+                        </DataGrid.Columns>
+                    </DataGrid>
+                    <StackPanel Orientation="Horizontal" Margin="0,2">
+                        <TextBlock Text="Trade Intent Id: " Width="120" />
+                        <TextBox Text="{Binding TradeIntentIdInput, UpdateSourceTrigger=PropertyChanged}" Width="300" />
+                    </StackPanel>
+                    <StackPanel Orientation="Horizontal" Margin="0,2">
+                        <TextBlock Text="Reject reason: " Width="120" />
+                        <TextBox Text="{Binding RejectReasonInput, UpdateSourceTrigger=PropertyChanged}" Width="300" />
+                    </StackPanel>
+                    <StackPanel Orientation="Horizontal" Margin="0,8,0,16">
+                        <Button Content="Approve" Command="{Binding ApproveCommand}" Padding="16,6" Margin="0,0,8,0" />
+                        <Button Content="Reject" Command="{Binding RejectCommand}" Padding="16,6" />
+                    </StackPanel>
+                </StackPanel>
+            </ScrollViewer>
+        </TabItem>
+
     </TabControl>
 </Window>

@@ -33,6 +33,7 @@ public sealed class RolePermissionsTests
     [InlineData(Permission.ChangeRiskSettings)]
     [InlineData(Permission.ManageApiCredentials)]
     [InlineData(Permission.ManageUserRoles)]
+    [InlineData(Permission.ApproveTradeIntent)]
     public void OnlyOwnerHolds_DangerousActions(Permission permission)
     {
         RolePermissions.Grants(Role.Viewer, permission).Should().BeFalse();
@@ -57,6 +58,34 @@ public sealed class RolePermissionsTests
     public void Viewer_CannotEmergencyStop()
     {
         RolePermissions.Grants(Role.Viewer, Permission.EmergencyStop).Should().BeFalse();
+    }
+
+    [Fact]
+    public void ManageTradeExecution_IsNotDangerous()
+    {
+        // Pause/resume/cancel/controlled-close only pause, remove, or reduce existing exposure —
+        // none of them commits new capital — so gating them behind re-authentication would only
+        // make risk-reducing actions harder to invoke, the same reasoning as EmergencyStop.
+        RolePermissions.IsDangerous(Permission.ManageTradeExecution).Should().BeFalse();
+    }
+
+    [Fact]
+    public void Operator_CanManageTradeExecution()
+    {
+        RolePermissions.Grants(Role.Operator, Permission.ManageTradeExecution).Should().BeTrue();
+    }
+
+    [Fact]
+    public void Viewer_CannotManageTradeExecution()
+    {
+        RolePermissions.Grants(Role.Viewer, Permission.ManageTradeExecution).Should().BeFalse();
+    }
+
+    [Fact]
+    public void ApproveTradeIntent_IsDangerous()
+    {
+        // Approving a manual-mode trade commits new real capital — same tier as ActivateLiveMode.
+        RolePermissions.IsDangerous(Permission.ApproveTradeIntent).Should().BeTrue();
     }
 
     [Fact]

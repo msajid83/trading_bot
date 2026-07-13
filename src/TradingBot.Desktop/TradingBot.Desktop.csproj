@@ -10,4 +10,11 @@
     <ProjectReference Include="..\TradingBot.Contracts\TradingBot.Contracts.csproj" />
   </ItemGroup>
 
+  <ItemGroup>
+    <!-- Lets TradingBot.Desktop.Tests substitute a fake identity into TradeControlViewModel
+         without a real Windows identity, the same pattern already used by
+         TradingBot.Infrastructure's own InternalsVisibleTo for WindowsLogonOwnerCredentialVerifier. -->
+    <InternalsVisibleTo Include="TradingBot.Desktop.Tests" />
+  </ItemGroup>
+
 </Project>

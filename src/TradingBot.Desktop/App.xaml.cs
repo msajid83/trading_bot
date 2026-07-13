@@ -33,7 +33,8 @@ public partial class App : Application, IDisposable
         var viewModel = new MainViewModel(new HealthIpcClient(), new DashboardIpcClient(), TimeProvider.System);
         var chartViewModel = new ChartViewModel(new ChartIpcClient());
         var settingsViewModel = new SettingsViewModel(new PolicyIpcClient());
-        var window = new MainWindow(viewModel, chartViewModel, settingsViewModel);
+        var tradeControlViewModel = new TradeControlViewModel(new TradeControlIpcClient());
+        var window = new MainWindow(viewModel, chartViewModel, settingsViewModel, tradeControlViewModel);
         MainWindow = window;
         window.Show();
     }

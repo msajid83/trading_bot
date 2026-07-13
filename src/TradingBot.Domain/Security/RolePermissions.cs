@@ -17,6 +17,7 @@ public static class RolePermissions
         Permission.ChangeRiskSettings,
         Permission.ManageApiCredentials,
         Permission.ManageUserRoles,
+        Permission.ApproveTradeIntent,
     };
 
     public static IReadOnlySet<Permission> For(Role role) => Matrix[role];
@@ -38,6 +39,7 @@ public static class RolePermissions
             Permission.ExportConfiguration,
             Permission.ChangeOperatingMode,
             Permission.EmergencyStop,
+            Permission.ManageTradeExecution,
         };
 
         var owner = new HashSet<Permission>(operatorPermissions)
@@ -46,6 +48,7 @@ public static class RolePermissions
             Permission.ChangeRiskSettings,
             Permission.ManageApiCredentials,
             Permission.ManageUserRoles,
+            Permission.ApproveTradeIntent,
         };
 
         return new Dictionary<Role, IReadOnlySet<Permission>>

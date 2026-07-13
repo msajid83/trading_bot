@@ -16,10 +16,12 @@ using TradingBot.Application.Execution;
 using TradingBot.Application.MarketData;
 using TradingBot.Application.Persistence;
 using TradingBot.Application.Security;
+using TradingBot.Application.TradeControl;
 using TradingBot.Contracts.Process;
 using TradingBot.Domain.Bot;
 using TradingBot.Domain.Configuration;
 using TradingBot.Domain.Primitives;
+using TradingBot.Domain.Safety;
 using TradingBot.Infrastructure.Binance;
 using TradingBot.Infrastructure.Diagnostics;
 using TradingBot.Infrastructure.Diagnostics.Logging;
@@ -95,6 +97,7 @@ StartupMarker startupMarker = StartupMarker.CreateForStartup(startedAtUtc, proce
 await startupMarkerRepository.AppendAsync(startupMarker, CancellationToken.None).ConfigureAwait(false);
 
 var botStateMachine = BotStateMachine.CreateInitializing(startedAtUtc);
+var safetyStateMachine = SafetyStateMachine.CreateNormal(startedAtUtc);
 
 // Below this threshold DiskSpaceReadinessCheck reports Unhealthy; below twice this, Degraded.
 const long minimumFreeDiskBytes = 500L * 1024 * 1024;
@@ -110,6 +113,7 @@ var binanceHttpClient = new HttpClient { Timeout = binanceOptions.RequestTimeout
 
 builder.Services.AddSingleton(timeProvider);
 builder.Services.AddSingleton(botStateMachine);
+builder.Services.AddSingleton(safetyStateMachine);
 builder.Services.AddSingleton(startupMarker);
 builder.Services.AddSingleton(new StartupRecoveryInfo(recoveredFromUncleanShutdown));
 builder.Services.AddSingleton(persistenceOptions);
@@ -198,11 +202,27 @@ builder.Services.AddSingleton<DashboardSnapshotService>();
 builder.Services.AddSingleton<PolicySettingsService>();
 builder.Services.AddSingleton<ChartDataService>();
 
+// Stage 33: trade control, emergency actions, and approvals. UserDirectory/AuthorizationService/
+// OwnerReauthenticationService (Application, built stage 09) and WindowsIdentityProvider/
+// WindowsLogonOwnerCredentialVerifier (Infrastructure, built stage 09) have had no Service-host
+// consumer until now, the same "wire up an already-built but previously unregistered service"
+// pattern stage 31 already applied to PolicyEngine. UserDirectory starts empty — an unrecognized
+// subject is denied by design (fail closed); onboarding the first Owner is a future stage's setup
+// flow, not something this stage auto-provisions.
+builder.Services.AddSingleton<UserDirectory>();
+builder.Services.AddSingleton<IWindowsIdentityProvider, WindowsIdentityProvider>();
+builder.Services.AddSingleton<IOwnerCredentialVerifier, WindowsLogonOwnerCredentialVerifier>();
+builder.Services.AddSingleton<OwnerReauthenticationService>();
+builder.Services.AddSingleton<AuthorizationService>();
+builder.Services.AddSingleton<TradeApprovalQueue>();
+builder.Services.AddSingleton<TradeControlService>();
+
 builder.Services.AddHostedService<Worker>();
 builder.Services.AddHostedService<IpcHealthHostedService>();
 builder.Services.AddHostedService<IpcDashboardHostedService>();
 builder.Services.AddHostedService<IpcPolicyHostedService>();
 builder.Services.AddHostedService<IpcChartHostedService>();
+builder.Services.AddHostedService<IpcTradeControlHostedService>();
 
 var host = builder.Build();
 await host.RunAsync().ConfigureAwait(false);

@@ -36,5 +36,17 @@ public enum Permission
     /// <summary>Halt trading immediately. Deliberately not "dangerous" in the
     /// re-authentication sense — a safety action must never be made harder to invoke.</summary>
     EmergencyStop,
+
+    /// <summary>Approve or reject a risk-approved <c>TradeIntents.TradeIntent</c> pending
+    /// operator sign-off in <c>OperatingMode.LiveManual</c> — commits new real capital, the same
+    /// tier of consequence as <see cref="ActivateLiveMode"/>, so it is dangerous too.</summary>
+    ApproveTradeIntent,
+
+    /// <summary>Pause/resume new-entry proposals, cancel a pending order, or perform an
+    /// operator-initiated controlled close of an open position. Deliberately not dangerous, for
+    /// the same reason as <see cref="EmergencyStop"/>: every one of these actions only pauses,
+    /// removes, or reduces existing exposure — none of them commits new capital — so gating them
+    /// behind re-authentication would only make risk-reducing actions harder to invoke.</summary>
+    ManageTradeExecution,
 }
 #pragma warning restore CA1711
