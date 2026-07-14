@@ -23,6 +23,7 @@ using TradingBot.Contracts.Process;
 using TradingBot.Domain.Alerts;
 using TradingBot.Domain.Bot;
 using TradingBot.Domain.Configuration;
+using TradingBot.Domain.Diagnostics;
 using TradingBot.Domain.Primitives;
 using TradingBot.Domain.Safety;
 using TradingBot.Domain.Security;
@@ -258,6 +259,13 @@ builder.Services.AddSingleton(sp => new NotificationDispatcher(
 builder.Services.AddSingleton<TrustedSignerRegistry>();
 builder.Services.AddSingleton<AuditIntegrityMonitor>();
 
+// Stage 36: resilience/chaos/performance/soak testing. ClockJumpDetector flags any backward
+// movement at all, or a forward jump exceeding 5 minutes (VM resume, large NTP correction, manual
+// clock change) — legitimate causes exist, but the platform should raise an alert rather than
+// silently treat a multi-minute gap as a normal one-second heartbeat tick.
+builder.Services.AddSingleton(new ClockJumpDetector(maxForwardJump: TimeSpan.FromMinutes(5)));
+builder.Services.AddSingleton<ClockJumpMonitor>();
+
 builder.Services.AddHostedService<Worker>();
 builder.Services.AddHostedService<IpcHealthHostedService>();
 builder.Services.AddHostedService<IpcDashboardHostedService>();
@@ -266,6 +274,7 @@ builder.Services.AddHostedService<IpcChartHostedService>();
 builder.Services.AddHostedService<IpcTradeControlHostedService>();
 builder.Services.AddHostedService<IpcAlertsHostedService>();
 builder.Services.AddHostedService<AuditIntegrityMonitorHostedService>();
+builder.Services.AddHostedService<ClockJumpMonitorHostedService>();
 
 var host = builder.Build();
 await host.RunAsync().ConfigureAwait(false);

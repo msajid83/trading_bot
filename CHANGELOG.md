@@ -5,6 +5,44 @@ All notable changes to this project are documented in this file. Format follows
 
 ## [Unreleased]
 
+### Added — Stage 36: Resilience, Chaos, Performance, and Soak Testing
+
+- `Domain.Diagnostics.ClockJumpDetector` (+ `ClockJumpFinding`/`ClockJumpDirection`) — the one
+  genuine production gap this stage's objective named: detects the local system clock itself
+  jumping (any backward movement, or a forward jump beyond a configurable tolerance), distinct
+  from `ExchangeClockDriftReadinessCheck`'s local-vs-exchange-time comparison.
+  `Application.Diagnostics.ClockJumpMonitor` wires it to `NotificationDispatcher`, raising a
+  Critical alert on detection — the same pattern `Audit.AuditIntegrityMonitor` (stage 35)
+  established, applied to a ~1-second heartbeat-matching cadence via the new
+  `Service.ClockJumpMonitorHostedService` rather than a 30-minute interval.
+- New `tests/*/Resilience/` folders across Domain, Application, Infrastructure, and Persistence —
+  chaos/soak coverage against every other mechanism the stage's objective names, all of which
+  already existed from stages 07–35 with only thin adversarial coverage:
+  - **Process kills**: repeated kill-without-clean-shutdown cycles against a real SQLite database,
+    plus a crash → clean run → crash sequence proving recovery is genuine, not incidental.
+  - **Network loss / limits**: mixed-failure-sequence recovery (429 → 5xx → transport exception →
+    success within one call), a 100-call sustained-flakiness soak, and an
+    `ExponentialBackoffCalculator` overflow-safety check at `int.MaxValue` attempts.
+  - **Revoked key / cascading failure**: five simultaneously-failing readiness checks in one
+    probe, plus confirmation that `OperationCanceledException` from a check propagates rather than
+    being swallowed as a fake Unhealthy result.
+  - **Duplicate/out-of-order events**: `OrderBook` network-loss-then-resync recovery, a
+    same-diff-redelivered-50-times storm, scrambled-arrival recovery via Binance's documented
+    buffer-and-replay procedure, and a 5,000-event `UserDataEventDeduplicator` burst proving
+    bounded-capacity eviction genuinely evicts.
+  - **Disk/database failures**: live-database tampering (not just backup-file tampering, which was
+    already covered) detected end-to-end through `AuditLogRepository.VerifyChainIntegrityAsync` —
+    the exact dependency `AuditIntegrityMonitor` calls in production — plus a backup destination
+    that can never be created.
+  - **Performance/memory soak**: 500-iteration `ProcessResourceMonitor`/`DiskSpaceReadinessCheck`
+    runs and a 5,000-entry `TradeApprovalQueue` soak proving data integrity under sustained
+    load — deliberately *not* asserting boundedness, since silently evicting a trade awaiting
+    operator sign-off would be a safety defect, not a memory optimization.
+- 50 new tests. Full solution: 1821 tests passing, 0 warnings, 0 errors; `TradingBot.ArchitectureTests`
+  unchanged at 9 tests. The full suite was run twice consecutively to confirm none of the new
+  concurrency/timing-sensitive tests are flaky.
+- ADR 0037 (resilience, chaos, performance, and soak testing).
+
 ### Added — Stage 35: Security Hardening, SBOM, and Signed Plugins
 
 - `Domain.Security.TrustedSignerRegistry` — the trusted-signer certificate list ADR 0002 and
