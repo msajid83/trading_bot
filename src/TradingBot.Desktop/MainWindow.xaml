@@ -423,5 +423,51 @@
             </ScrollViewer>
         </TabItem>
 
+        <!-- ==================== Live Gating tab ==================== -->
+        <TabItem Header="Live Gating">
+            <ScrollViewer x:Name="LiveGatingTabRoot" Margin="16" VerticalScrollBarVisibility="Auto">
+                <StackPanel>
+                    <Button Content="Refresh" Command="{Binding RefreshCommand}" HorizontalAlignment="Left" Padding="16,6" Margin="0,0,0,8" />
+                    <TextBlock Text="{Binding StatusMessage, StringFormat=Status: {0}}" Margin="0,0,0,16" TextWrapping="Wrap" />
+
+                    <TextBlock Text="Unlock Status" FontSize="18" FontWeight="Bold" Margin="0,0,0,8" />
+                    <StackPanel Orientation="Horizontal" Margin="0,2">
+                        <TextBlock Text="Unlocked: " FontWeight="SemiBold" Width="180" />
+                        <TextBlock Text="{Binding IsUnlocked}" />
+                    </StackPanel>
+                    <StackPanel Orientation="Horizontal" Margin="0,2">
+                        <TextBlock Text="Expires (UTC): " FontWeight="SemiBold" Width="180" />
+                        <TextBlock Text="{Binding UnlockExpiresAtUtc}" />
+                    </StackPanel>
+                    <StackPanel Orientation="Horizontal" Margin="0,2,0,16">
+                        <TextBlock Text="Issued to: " FontWeight="SemiBold" Width="180" />
+                        <TextBlock Text="{Binding UnlockIssuedToDisplayName}" />
+                    </StackPanel>
+
+                    <TextBlock Text="Request / Revoke Unlock" FontSize="18" FontWeight="Bold" Margin="0,0,0,8" />
+                    <TextBlock Text="A time-limited, machine-bound grant of live-trading authority. Every unlock starts in a mandatory manual micro-size phase."
+                               TextWrapping="Wrap" Margin="0,0,0,8" />
+                    <StackPanel Orientation="Horizontal" Margin="0,2">
+                        <TextBlock Text="Duration (minutes): " Width="160" />
+                        <TextBox Text="{Binding DurationMinutesInput, UpdateSourceTrigger=PropertyChanged}" Width="150" />
+                    </StackPanel>
+                    <StackPanel Orientation="Horizontal" Margin="0,2">
+                        <TextBlock Text="Reason: " Width="160" />
+                        <TextBox Text="{Binding ReasonInput, UpdateSourceTrigger=PropertyChanged}" Width="300" />
+                    </StackPanel>
+                    <StackPanel Orientation="Horizontal" Margin="0,8,0,16">
+                        <Button Content="Request Unlock" Command="{Binding RequestUnlockCommand}"
+                                Padding="16,6" Margin="0,0,8,0" Background="Firebrick" Foreground="White" FontWeight="Bold" />
+                        <Button Content="Revoke Unlock" Command="{Binding RevokeUnlockCommand}" Padding="16,6" />
+                    </StackPanel>
+
+                    <TextBlock Text="Rollout Readiness Report" FontSize="18" FontWeight="Bold" Margin="0,0,0,8" />
+                    <Button Content="Get Readiness Report" Command="{Binding GetReadinessReportCommand}"
+                            HorizontalAlignment="Left" Padding="16,6" Margin="0,0,0,8" />
+                    <TextBlock Text="{Binding ReadinessStatus}" Margin="0,0,0,8" TextWrapping="Wrap" />
+                </StackPanel>
+            </ScrollViewer>
+        </TabItem>
+
     </TabControl>
 </Window>

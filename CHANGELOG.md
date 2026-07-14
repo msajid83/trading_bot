@@ -5,6 +5,57 @@ All notable changes to this project are documented in this file. Format follows
 
 ## [Unreleased]
 
+### Added — Stage 37: Testnet Readiness and Live Gating
+
+- `Domain.LiveGating.SoakEvaluator`/`SoakCriteria`/`SoakResult` — evaluates a
+  `Reporting.PerformanceReport` (stage 34) plus elapsed duration against optional minimum-duration,
+  minimum-trade-count, and maximum-drawdown thresholds, reusing the report type directly rather than
+  duplicating statistics logic. Used for both the paper-trading and Testnet-soak gates.
+- `Domain.LiveGating.ShadowGateEvaluator`/`ShadowGateCriteria`/`ShadowGateResult` — evaluates a list
+  of `PaperTrading.ShadowDecisionRecord` (stage 30) against optional minimum-decision-count and
+  maximum-rejection-rate thresholds.
+- `Domain.LiveGating.RolloutReadinessReport` — combines the walk-forward promotion gate (stage 29),
+  both soak gates, and the shadow gate into one verdict. `IsReady` deliberately requires all four
+  sub-gates to pass with no way to configure one away, unlike every prior "criteria" type in this
+  codebase — gated live rollout itself is mandatory per the master prompt, not a tunable.
+  `Application.LiveGating.RolloutReadinessService` (static) orchestrates calling all four evaluators.
+- `Domain.Security.MachineBoundUnlock`/`MachineBoundUnlockRegistry` — a time-limited
+  (`Instant`-based expiry) and machine-bound (exact string match) grant of live-trading authority.
+  Revocation is permanent and one-way, the same "no un-revoke" convention `TrustedSigner.Revoke`
+  (stage 35) established. The registry allows at most one active grant at a time.
+- `Application.Security.IMachineIdentityProvider` port;
+  `Infrastructure.Security.MachineIdentityProvider` implementation — reads the Windows-generated,
+  per-installation `HKLM\SOFTWARE\Microsoft\Cryptography\MachineGuid` registry value (falling back
+  to `Environment.MachineName`), then SHA-256-hashes it so the opaque machine id never leaks the raw
+  GUID or hostname.
+- `Application.Security.LiveTradingUnlockService` — the single entry point for granting/revoking
+  live-trading authority. Deliberately holds no `AuthorizationService` dependency of its own
+  (authorization happens exactly once, in `Service.IpcLiveGatingHostedService`, matching
+  `TradeControlService`'s existing separation). Every successful `RequestUnlock` immediately clamps
+  `PolicyEngine` to a mandatory manual micro-size phase (0.1% risk per trade, $10 max order
+  notional) via the existing `PolicyOverride` mechanism — no new sizing concept was needed.
+  `GraduateFromMicroSize` is a deliberate, separate operator action to escalate past micro-size.
+- `Application.Security.LiveTradingAutoRevocationMonitor` +
+  `Service.LiveTradingAutoRevocationMonitorHostedService` (5-second poll) — automatically revokes a
+  currently-active unlock the instant `SafetyStateMachine` trips to `Halted` or `EmergencyStopped`,
+  raising a Critical alert through `NotificationDispatcher`. A periodic poll, not an event
+  subscription, matching the `ClockJumpMonitor`/`AuditIntegrityMonitor` shape (stages 35/36) since
+  `SafetyStateMachine`/`CircuitBreakerEngine` are pure Domain types with no eventing mechanism.
+- `Contracts.Ipc`: `LiveGatingRequest`/`LiveGatingResponse`/`ILiveGatingIpcClient`/
+  `LiveGatingIpcClient`/`LiveGatingIpcServer` — the sixth "one pipe, one operation-discriminated
+  request/response" IPC channel in this codebase. `GetRolloutReadiness` always reports
+  `ReadinessReportAvailable = false` with a specific reason — no live orchestration loop or
+  persisted trade history exists yet to feed it, the same honest-minimal-contract precedent stage
+  34/35 already established for equivalent gaps.
+- `Service.IpcLiveGatingHostedService` — performs the `Permission.ActivateLiveMode` authorization
+  check for `RequestUnlock` before calling into `LiveTradingUnlockService`.
+- `Desktop.ViewModels.LiveGatingViewModel` + a new "Live Gating" tab in `MainWindow.xaml` (Request
+  Unlock rendered in a deliberately alarming firebrick/bold style, matching stage 33's emergency
+  controls).
+- 92 new tests across Domain/Application/Infrastructure/Contracts/Desktop. Full solution: 1,899
+  tests passing, 0 warnings, 0 errors; `TradingBot.ArchitectureTests` unchanged at 9 tests.
+- ADR 0038 (Testnet readiness and live gating).
+
 ### Added — Stage 36: Resilience, Chaos, Performance, and Soak Testing
 
 - `Domain.Diagnostics.ClockJumpDetector` (+ `ClockJumpFinding`/`ClockJumpDirection`) — the one

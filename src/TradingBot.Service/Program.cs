@@ -266,6 +266,16 @@ builder.Services.AddSingleton<AuditIntegrityMonitor>();
 builder.Services.AddSingleton(new ClockJumpDetector(maxForwardJump: TimeSpan.FromMinutes(5)));
 builder.Services.AddSingleton<ClockJumpMonitor>();
 
+// Stage 37: Testnet readiness and live gating. MachineBoundUnlockRegistry starts empty — no
+// unlock exists until an operator explicitly requests one through IpcLiveGatingHostedService,
+// which authorizes every RequestUnlock against Permission.ActivateLiveMode before ever calling
+// LiveTradingUnlockService (the same "authorize once, in the hosted service" separation
+// IpcTradeControlHostedService already established for TradeControlService).
+builder.Services.AddSingleton<IMachineIdentityProvider, MachineIdentityProvider>();
+builder.Services.AddSingleton<MachineBoundUnlockRegistry>();
+builder.Services.AddSingleton<LiveTradingUnlockService>();
+builder.Services.AddSingleton<LiveTradingAutoRevocationMonitor>();
+
 builder.Services.AddHostedService<Worker>();
 builder.Services.AddHostedService<IpcHealthHostedService>();
 builder.Services.AddHostedService<IpcDashboardHostedService>();
@@ -275,6 +285,8 @@ builder.Services.AddHostedService<IpcTradeControlHostedService>();
 builder.Services.AddHostedService<IpcAlertsHostedService>();
 builder.Services.AddHostedService<AuditIntegrityMonitorHostedService>();
 builder.Services.AddHostedService<ClockJumpMonitorHostedService>();
+builder.Services.AddHostedService<IpcLiveGatingHostedService>();
+builder.Services.AddHostedService<LiveTradingAutoRevocationMonitorHostedService>();
 
 var host = builder.Build();
 await host.RunAsync().ConfigureAwait(false);

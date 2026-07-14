@@ -20,4 +20,7 @@ public static class IpcPipeNames
 
     /// <summary>The alerts/reports channel.</summary>
     public const string Alerts = "TradingBot.Ipc.Alerts";
+
+    /// <summary>The Testnet-readiness/live-gating channel (unlock, revoke, readiness report).</summary>
+    public const string LiveGating = "TradingBot.Ipc.LiveGating";
 }

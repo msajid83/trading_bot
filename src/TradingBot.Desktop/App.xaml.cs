@@ -39,7 +39,8 @@ public partial class App : System.Windows.Application, IDisposable
         var settingsViewModel = new SettingsViewModel(new PolicyIpcClient());
         var tradeControlViewModel = new TradeControlViewModel(new TradeControlIpcClient());
         var alertsViewModel = new AlertsViewModel(new AlertsIpcClient(), _toastNotifier.Show);
-        var window = new MainWindow(viewModel, chartViewModel, settingsViewModel, tradeControlViewModel, alertsViewModel);
+        var liveGatingViewModel = new LiveGatingViewModel(new LiveGatingIpcClient());
+        var window = new MainWindow(viewModel, chartViewModel, settingsViewModel, tradeControlViewModel, alertsViewModel, liveGatingViewModel);
         MainWindow = window;
         window.Show();
     }

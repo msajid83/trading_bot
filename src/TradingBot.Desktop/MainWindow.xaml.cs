@@ -11,7 +11,7 @@ public partial class MainWindow : Window
 {
     public MainWindow(
         MainViewModel mainViewModel, ChartViewModel chartViewModel, SettingsViewModel settingsViewModel,
-        TradeControlViewModel tradeControlViewModel, AlertsViewModel alertsViewModel)
+        TradeControlViewModel tradeControlViewModel, AlertsViewModel alertsViewModel, LiveGatingViewModel liveGatingViewModel)
     {
         InitializeComponent();
         DataContext = mainViewModel;
@@ -19,6 +19,7 @@ public partial class MainWindow : Window
         SettingsTabRoot.DataContext = settingsViewModel;
         TradeControlTabRoot.DataContext = tradeControlViewModel;
         AlertsTabRoot.DataContext = alertsViewModel;
+        LiveGatingTabRoot.DataContext = liveGatingViewModel;
 
         Loaded += async (_, _) => await mainViewModel.RefreshAsync().ConfigureAwait(true);
     }
