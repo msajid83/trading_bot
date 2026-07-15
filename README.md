@@ -23,6 +23,13 @@ build/                       # build.ps1, test.ps1, clean.ps1
 docs/
   architecture/adr/          # Architecture Decision Records
   traceability/              # requirement -> implementation -> test mapping
+  guides/                    # user, admin, and developer guides
+  runbooks/                  # operational runbook (incident response, recovery)
+  security/                  # SBOM, vulnerability scan results, security evidence summary
+  KNOWN_LIMITATIONS.md
+  RELEASE_CHECKLIST.md
+installer/
+  TradingBot.Installer/      # WiX v5 MSI project
 src/
   TradingBot.Domain/         # entities, value objects, state machines — no dependencies
   TradingBot.Application/    # use cases / ports — depends on Domain only
@@ -36,12 +43,25 @@ tests/
   TradingBot.Application.Tests/
   TradingBot.Infrastructure.Tests/
   TradingBot.Persistence.Tests/
+  TradingBot.Contracts.Tests/
+  TradingBot.Desktop.Tests/
+  TradingBot.EndToEnd.Tests/      # multi-channel IPC scenarios against real hosted services
   TradingBot.ArchitectureTests/   # NetArchTest boundary/layering rules
 ```
 
 See [ADR 0001](docs/architecture/adr/0001-clean-architecture-project-boundaries.md) for why the
 projects are split this way, and [ADR 0002](docs/architecture/adr/0002-central-package-management-and-build-standards.md)
 for the build/package standardization.
+
+## Documentation
+
+- [User guide](docs/guides/user-guide.md) — using the Desktop control plane day to day.
+- [Admin guide](docs/guides/admin-guide.md) — installation, credentials, live-trading unlock.
+- [Developer guide](docs/guides/developer-guide.md) — architecture, adding a strategy, testing.
+- [Operational runbook](docs/runbooks/operational-runbook.md) — incident response and recovery.
+- [Security evidence](docs/security/SECURITY_EVIDENCE.md) — SBOM, vulnerability scan, signing.
+- [Known limitations](docs/KNOWN_LIMITATIONS.md)
+- [Release checklist](docs/RELEASE_CHECKLIST.md)
 
 ## Prerequisites
 

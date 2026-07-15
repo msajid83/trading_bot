@@ -90,7 +90,7 @@ public sealed partial class IpcTradeControlHostedService(
                 _ => new TradeControlResponse { Success = false, ErrorMessage = $"Unknown operation '{request.Operation}'." },
             };
         }
-        catch (Exception ex) when (ex is InvalidOperationException or KeyNotFoundException)
+        catch (Exception ex) when (ex is InvalidOperationException or KeyNotFoundException or DomainException)
         {
             return new TradeControlResponse { Success = false, ErrorMessage = ex.Message };
         }

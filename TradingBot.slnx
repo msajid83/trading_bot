@@ -14,6 +14,7 @@
     <Project Path="tests/TradingBot.Contracts.Tests/TradingBot.Contracts.Tests.csproj" />
     <Project Path="tests/TradingBot.Desktop.Tests/TradingBot.Desktop.Tests.csproj" />
     <Project Path="tests/TradingBot.Domain.Tests/TradingBot.Domain.Tests.csproj" />
+    <Project Path="tests/TradingBot.EndToEnd.Tests/TradingBot.EndToEnd.Tests.csproj" />
     <Project Path="tests/TradingBot.Infrastructure.Tests/TradingBot.Infrastructure.Tests.csproj" />
     <Project Path="tests/TradingBot.Persistence.Tests/TradingBot.Persistence.Tests.csproj" />
   </Folder>

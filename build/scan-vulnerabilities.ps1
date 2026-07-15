@@ -20,7 +20,7 @@ $output = dotnet list $solution package --vulnerable --include-transitive 2>&1
 Write-Host $output
 
 if ($output -match "has the following vulnerable packages") {
-    Write-Host "==> Vulnerable packages found — see output above." -ForegroundColor Red
+    Write-Host "==> Vulnerable packages found - see output above." -ForegroundColor Red
     exit 1
 }
 

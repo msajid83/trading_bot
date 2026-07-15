@@ -5,6 +5,52 @@ All notable changes to this project are documented in this file. Format follows
 
 ## [Unreleased]
 
+### Added — Stage 41: Final End-to-End Validation and Handover
+
+- `tests/TradingBot.EndToEnd.Tests` — the first test project spanning multiple IPC channels in one
+  scenario. `EndToEndServiceFixture` constructs the real `Service.IpcPolicyHostedService`/
+  `IpcTradeControlHostedService` (the exact classes the Service process hosts, not a
+  reimplementation) against a real Application-layer service graph, driven over real named pipes.
+  `OperatorScenarioTests` covers 8 cases: policy apply/query round trip, rollback-to-nonexistent
+  failure, unknown-subject/wrong-role denial, pause/resume, owner re-authentication challenge
+  (correct/incorrect secret), a cross-channel policy-override-then-emergency-stop scenario with
+  recovery assertions, and concurrent policy queries.
+- **Real production bug found and fixed via end-to-end testing**:
+  `Service.IpcTradeControlHostedService.HandleRequestAsync`'s catch clause only caught
+  `InvalidOperationException`/`KeyNotFoundException`. Calling `Resume` on the trade-control channel
+  after an `EmergencyStop` throws `Domain.Primitives.InvalidStateTransitionException` (a
+  `DomainException`), which was not caught — crashing the IPC connection with an
+  `EndOfStreamException` on the client instead of returning a graceful failure response. Fixed by
+  widening the catch clause to include `DomainException`.
+- `docs/security/sbom.json` and `docs/security/vulnerability-scan-2026-07-16.txt` — `build/generate-sbom.ps1`
+  and `build/scan-vulnerabilities.ps1` executed for real for the first time in this repository
+  (both existed, fully tested, since stage 35, but had never actually been run). Zero known
+  vulnerabilities found across all 15 projects. `docs/security/SECURITY_EVIDENCE.md` summarizes
+  both artifacts alongside signing, credential-handling, and audit-tamper-evidence posture.
+- **Second real bug found and fixed while running the above for real**: `build/scan-vulnerabilities.ps1`
+  contained an em dash inside an active PowerShell string literal, which broke Windows PowerShell
+  5.1's parser (a non-BOM `.ps1` file is read under the system ANSI code page, and the multi-byte
+  UTF-8 em dash does not round-trip through it as a value that closes the string). Replaced with a
+  plain hyphen.
+- `docs/guides/user-guide.md`, `docs/guides/admin-guide.md`, `docs/guides/developer-guide.md` —
+  product-facing guides for operators, administrators, and engineers extending the platform.
+- `docs/runbooks/operational-runbook.md` — incident-response procedures: emergency stop, safety-state
+  recovery, database restore/rollback, credential rotation, audit-chain tamper response, live-gating
+  revocation, failed update.
+- `docs/KNOWN_LIMITATIONS.md` — consolidates limitations already documented across 41+ ADRs and doc
+  comments (no futures order-execution path, several in-memory-only stores, development-only
+  installer signing, single-tier maintenance-margin approximation, `GetRolloutReadiness` always
+  reporting unavailable) into one place, verified against current code.
+- `docs/RELEASE_CHECKLIST.md` — pre-release checklist; every item names the command or artifact
+  that proves it.
+- `README.md`: corrected the stale "Solution layout" tree (was missing `TradingBot.Contracts.Tests/`
+  and `TradingBot.Desktop.Tests/`; now also lists `TradingBot.EndToEnd.Tests/`, `docs/guides/`,
+  `docs/runbooks/`, `docs/security/`, `installer/`), and added a Documentation section linking the
+  new guides/runbook/checklist.
+- ADR 0042 (final end-to-end validation and handover).
+- Full solution: 2,072 tests passing (2,064 prior + 8 new end-to-end), 0 warnings, 0 errors;
+  `TradingBot.ArchitectureTests` unchanged at 9 tests.
+
 ### Added — Stage 40: Installer, Upgrade, Rollback, and Release
 
 - `installer/TradingBot.Installer` — a real, buildable WiX v5 MSI installer (`dotnet build`
