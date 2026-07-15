@@ -5,6 +5,45 @@ All notable changes to this project are documented in this file. Format follows
 
 ## [Unreleased]
 
+### Added — Stage 39: Optional Futures Risk and Execution
+
+- `Domain.Futures.FuturesPreTradeRiskEngine` — the futures analog of `Risk.PreTradeRiskEngine`,
+  running six checks unconditionally (`Permission`, `SafetyState`, `Leverage`,
+  `LiquidationDistance`, `MaintenanceMargin`, `FundingAwareEdge`) and collecting every failing
+  category into a `FuturesRiskDecision`. `FuturesOrderRequest.ReduceOnly` is the "reduce-only
+  exits" mechanism the objective names: it exempts a request from the leverage/liquidation/
+  funding-edge checks (which only guard against *new* risk) and is the one thing the safety-state
+  and maintenance-margin checks still permit when the platform is degraded or margin is elevated.
+- `Domain.Futures.FuturesLiquidationCalculator` — estimates an isolated-margin, one-way-mode
+  position's liquidation price using Binance's own published simplified formula, and the resulting
+  liquidation distance as a fraction of entry price. Deliberately an approximation (ignores fees,
+  manually-added margin, and the real tiered maintenance-margin schedule — a single flat rate,
+  `FuturesRiskParameters.MaintenanceMarginRate`, is used instead and documented as such).
+- `Domain.Futures.FundingAwareEdgeCalculator` — the objective's "funding-aware edge": adjusts a
+  strategy's raw expected edge for the funding cost (or rebate) a position will accrue over its
+  expected holding period, via a simple additive model (no compounding, appropriate to funding's
+  8-hour settlement cadence). `FuturesOrderRequest.ExpectedHoldingPeriods` is a required, explicit
+  field — no hidden default, since funding cost scales directly with it.
+- `Domain.Futures.FuturesCircuitBreakerEngine` — the objective's "Futures circuit breakers":
+  evaluates a `FuturesAccountSnapshot` against maintenance-margin-ratio and unrealized-loss-ratio
+  danger signals and, when a `SafetyStateMachine` is supplied, halts it via two new
+  `Safety.SafetyTrigger` members (`FuturesMaintenanceMarginBreach`, `FuturesUnrealizedLossLimitExceeded`).
+  Unlike spot's cooldown/lockout split, both checks always drive `SafetyState.Halted` — proximity
+  to liquidation always requires an explicit operator recovery action.
+- `Application.Futures.FuturesRiskEvaluationService`/`FuturesCircuitBreakerService` — fetch live
+  evidence from stage 38's read-only futures clients and orchestrate the two new Domain engines,
+  the same "orchestrate the pure Domain evaluator" pattern `LiveGating.RolloutReadinessService`
+  already established. Registered in DI but not polled by any hosted service — no futures position
+  feed exists yet to react to on a schedule.
+- No futures order-execution client, coordinator, or gateway interface was added this stage — the
+  objective names risk/circuit-breaker concepts, not an order-placement client (spot itself split
+  its risk engine (stage 22) and order execution (stage 25) across two dedicated stages); no
+  production code path in this codebase submits a futures order, and `SafetyCeilings.
+  FuturesTradingPermitted` remains hard-coded `false`.
+- 59 new tests across Domain (53) and Application (6). Full solution: 2,023 tests passing, 0
+  warnings, 0 errors; `TradingBot.ArchitectureTests` unchanged at 9 tests.
+- ADR 0040 (optional futures risk and execution).
+
 ### Added — Stage 38: Optional USDS-M Futures Foundation
 
 - `Domain.Futures`: `MarginType`/`PositionMode` enums, `FuturesSymbolInfo`/

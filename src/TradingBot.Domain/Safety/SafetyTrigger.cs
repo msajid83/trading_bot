@@ -42,4 +42,14 @@ public enum SafetyTrigger
 
     /// <summary>The number of consecutive losing trades breached the configured maximum.</summary>
     ConsecutiveLossLimitExceeded,
+
+    /// <summary>USDS-M futures account maintenance margin ratio (<c>TotalMaintMargin /
+    /// TotalMarginBalance</c>) breached the configured maximum — added in stage 39
+    /// (<c>Futures.FuturesCircuitBreakerEngine</c>) for the futures-specific circuit breakers
+    /// that stage's objective names.</summary>
+    FuturesMaintenanceMarginBreach,
+
+    /// <summary>USDS-M futures account unrealized loss, as a fraction of total margin balance,
+    /// breached the configured maximum.</summary>
+    FuturesUnrealizedLossLimitExceeded,
 }

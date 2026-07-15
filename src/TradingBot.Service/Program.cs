@@ -25,6 +25,7 @@ using TradingBot.Domain.Alerts;
 using TradingBot.Domain.Bot;
 using TradingBot.Domain.Configuration;
 using TradingBot.Domain.Diagnostics;
+using TradingBot.Domain.Futures;
 using TradingBot.Domain.Primitives;
 using TradingBot.Domain.Safety;
 using TradingBot.Domain.Security;
@@ -311,6 +312,18 @@ builder.Services.AddSingleton<IFuturesAccountClient>(sp => new BinanceFuturesAcc
     GetBinanceFuturesTestnetExecutor(sp), binanceFuturesTestnetOptions, sp.GetRequiredService<ISecretVault>(), sp.GetRequiredService<TimeProvider>()));
 builder.Services.AddSingleton(SafetyCeilings.Default);
 builder.Services.AddSingleton<FuturesTradingGateService>();
+
+// Stage 39: Optional futures risk and execution — leverage caps, liquidation distance,
+// maintenance margin, reduce-only exits, funding-aware edge, and futures circuit breakers.
+// FuturesRiskParameters/FuturesCircuitBreakerParameters use their conservative Default
+// instances; no futures order-execution client is registered here either, for the same reason
+// stage 38's comment above states — FuturesRiskEvaluationService and FuturesCircuitBreakerService
+// exist for a future, separately-approved stage's execution path to call, not for anything in
+// this build to call automatically.
+builder.Services.AddSingleton(FuturesRiskParameters.Default);
+builder.Services.AddSingleton<FuturesRiskEvaluationService>();
+builder.Services.AddSingleton(FuturesCircuitBreakerParameters.Default);
+builder.Services.AddSingleton<FuturesCircuitBreakerService>();
 
 builder.Services.AddHostedService<Worker>();
 builder.Services.AddHostedService<IpcHealthHostedService>();
