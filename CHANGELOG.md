@@ -5,6 +5,50 @@ All notable changes to this project are documented in this file. Format follows
 
 ## [Unreleased]
 
+### Added — Stage 40: Installer, Upgrade, Rollback, and Release
+
+- `installer/TradingBot.Installer` — a real, buildable WiX v5 MSI installer (`dotnet build`
+  against the WiX Toolset SDK, no separate WiX installation needed), verified end-to-end in this
+  environment: it installs `TradingBot.Service.exe`/`TradingBot.Desktop.exe` and their
+  self-contained runtimes, registers the `TradingBot` Windows Service (`Start=auto`, runs as
+  `LocalSystem`), pre-creates the `TradingBot` Windows Event Log source while elevated, adds a
+  Start Menu shortcut, and blocks installation on an unsupported Windows version. Upgrade/repair/
+  uninstall are native MSI mechanics (`MajorUpgrade`, `msiexec /fa`, `msiexec /x`); uninstall
+  deliberately does not delete the database/vault/logs under `%LOCALAPPDATA%\TradingBot`.
+- `Domain.Deployment.SafeUpdateEvaluator` — the objective's "safe update workflow" and "rollback":
+  an update may proceed only when the package's signature verifies against
+  `Security.TrustedSignerRegistry`, a pre-update database backup succeeded, the current Windows
+  version still meets `SupportedWindowsPolicy`, and the candidate version is not an unintended
+  downgrade. `Application.Deployment.SafeUpdateOrchestrator` fetches the live evidence those four
+  conditions need (via the new `IDatabaseBackupPort`, implemented by
+  `Persistence.Backup.SqliteBackupDatabasePort`) and combines them.
+- `Domain.Deployment.WindowsSupportValidator`/`SupportedWindowsPolicy` — supported-Windows
+  validation, checked in two places for defense-in-depth: the installer's own launch condition,
+  and `Service.Program` at process startup (so files copied onto an unsupported machine by hand,
+  bypassing the installer, cannot silently run).
+- `Persistence.Backup.SqliteBackupService.RestoreAsync` — the other half of "rollback": restores
+  the live database from a backup only after independently re-verifying that backup is both
+  structurally sound and its audit chain intact, refusing to restore a corrupt or tampered backup.
+- `Service/Program.cs` now takes a verified pre-migration database backup automatically whenever
+  an existing database is found (an upgrade, not a first-ever install) — closing the exact gap the
+  pre-stage-40 startup path left open (`SqliteBackupService` existed since stage 07 but nothing
+  called it before `Database.MigrateAsync()`).
+- `build/build-installer.ps1` (publishes both projects self-contained, builds the MSI, optionally
+  signs it) and `build/New-DevCodeSigningCertificate.ps1` (local development/test-only self-signed
+  certificate generator — a production release needs a CA-issued certificate instead, documented
+  explicitly in that script's own doc comment). Both scripts were run end-to-end in this
+  environment, including the signing path, and two real bugs found during that run were fixed:
+  the installer build was missing `-c $Configuration` (defaulted to Debug while the script assumed
+  Release), and `Get-PfxCertificate`'s `-Password` parameter does not exist in Windows PowerShell
+  5.1 (replaced with direct `X509Certificate2` construction).
+- `installer/TradingBot.Installer` is deliberately not part of `TradingBot.slnx` — the main
+  solution's `dotnet build`/`dotnet test` (this codebase's continuously-verified quality gate)
+  stays unaffected by installer packaging, the same way `build/generate-sbom.ps1`/
+  `build/scan-vulnerabilities.ps1` are separate utility scripts outside the main test run.
+- 41 new tests across Domain (29), Application (6), and Persistence (6). Full solution: 2,064
+  tests passing, 0 warnings, 0 errors; `TradingBot.ArchitectureTests` unchanged at 9 tests.
+- ADR 0041 (installer, upgrade, rollback, and release).
+
 ### Added — Stage 39: Optional Futures Risk and Execution
 
 - `Domain.Futures.FuturesPreTradeRiskEngine` — the futures analog of `Risk.PreTradeRiskEngine`,

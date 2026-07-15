@@ -1,0 +1,152 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Stage 40: signed installer, service registration, upgrade/repair/uninstall/rollback, safe
+  update workflow, supported-Windows validation.
+
+  Built with `dotnet build` against the WixToolset.Sdk (see TradingBot.Installer.wixproj) — no
+  separate WiX Toolset installation is required beyond `dotnet restore`. Two self-contained
+  publish outputs (Service and Desktop) are harvested by directory glob rather than hand-listed,
+  since a self-contained publish produces hundreds of runtime/dependency files that would be
+  impractical and error-prone to enumerate by hand; `build-installer.ps1` produces the
+  `publish\service` and `publish\desktop` directories this file harvests from before invoking
+  `dotnet build` here.
+
+  Not part of TradingBot.slnx: the main solution's `dotnet build`/`dotnet test` gate (the primary,
+  continuously-verified quality bar for this codebase) is deliberately unaffected by installer
+  packaging — the installer is built and validated by its own dedicated script, the same way
+  `build/generate-sbom.ps1`/`build/scan-vulnerabilities.ps1` are separate utility scripts outside
+  the main test run.
+-->
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs" xmlns:ui="http://wixtoolset.org/schemas/v4/wxs/ui">
+  <Package
+    Name="TradingBot"
+    Manufacturer="TradingBot Project"
+    Version="$(var.ProductVersion)"
+    UpgradeCode="8f1c9e0a-6b3d-4a7f-9c2e-1d4b7e6a5c30"
+    Language="1033"
+    Codepage="UTF-8">
+
+    <!--
+      Upgrade/repair/rollback: MSI's own MajorUpgrade mechanism handles in-place upgrade
+      (installing a newer version automatically removes the prior version's files/registry state
+      first, guided by the shared UpgradeCode) and blocks accidental downgrade — the exact
+      "candidate version must not be older than current unless explicitly allowed" rule
+      Domain.Deployment.SafeUpdateEvaluator also enforces at the application-data-safety layer, now
+      enforced a second time at the installer layer for defense-in-depth. Repair is native MSI
+      functionality (`msiexec /fa`) requiring no additional authoring: MSI re-installs any
+      missing/corrupted files against the same component/GUID set already declared here.
+      Uninstall (`msiexec /x` or "Apps & Features") removes every component this package owns,
+      including stopping and deleting the Windows Service (ServiceControl Remove="uninstall"
+      below) — it deliberately does NOT delete the database/vault/logs under %LOCALAPPDATA%
+      (out of MSI's per-machine install scope and, more importantly, deleting a trading history
+      database on uninstall would be a data-loss footgun no installer should have by default).
+    -->
+    <MajorUpgrade
+      DowngradeErrorMessage="A newer version of TradingBot is already installed. Uninstall it first if you need to downgrade."
+      Schedule="afterInstallInitialize" />
+
+    <!-- External (not embedded) cabinets: the self-contained publish output for both the Service
+         and Desktop is large enough (two-digit-MB cabinets) that embedding triggered a WiX-internal
+         long-path drive-substitution failure in some build environments; external cabinets sit
+         alongside the .msi and both must ship together (build-installer.ps1 zips them as one
+         release artifact). -->
+    <MediaTemplate />
+
+    <!--
+      Supported-Windows validation (installer layer): Windows 10 / Windows Server 2016 (major
+      version 10, per VersionNT's own encoding — both report VersionNT=1000, and MSI's built-in
+      VersionNT property does not distinguish patch/build) or later. This mirrors
+      Domain.Deployment.SupportedWindowsPolicy.Default's floor exactly; Service.Program.cs
+      independently re-validates the same floor at process startup as defense-in-depth against
+      files copied onto an unsupported machine by hand.
+    -->
+    <Launch Condition="Installed OR VersionNT &gt;= 1000" Message="TradingBot requires Windows 10, Windows Server 2016, or later." />
+
+    <!--
+      Windows Service must run as LocalSystem: Infrastructure.Security.DpapiSecretVault encrypts
+      every credential with DataProtectionScope.CurrentUser, and LocalSystem's profile is a fixed,
+      stable identity present on every Windows installation without requiring a stored password —
+      unlike a regular user account, which would need this installer to capture and persist a
+      logon password just to satisfy "log on as a service," a materially larger attack surface for
+      a credential vault this platform already goes to considerable lengths to protect. The
+      Desktop app never touches the vault directly (it only talks to the Service over the named
+      pipe IPC channel), so there is no cross-process DPAPI identity mismatch to resolve.
+    -->
+    <StandardDirectory Id="ProgramFiles64Folder">
+      <Directory Id="INSTALLFOLDER" Name="TradingBot">
+        <Directory Id="SERVICEDIR" Name="Service" />
+        <Directory Id="DESKTOPDIR" Name="Desktop" />
+      </Directory>
+    </StandardDirectory>
+    <StandardDirectory Id="ProgramMenuFolder">
+      <Directory Id="AppProgramMenuFolder" Name="TradingBot" />
+    </StandardDirectory>
+
+    <!-- TradingBot.Service.exe itself is excluded here and installed via the explicit
+         ServiceRegistration component below, so it can carry the ServiceInstall/ServiceControl
+         elements — a file can only belong to one component. -->
+    <ComponentGroup Id="ServiceFiles" Directory="SERVICEDIR">
+      <Files Include="$(var.ServicePublishDir)\**">
+        <Exclude Files="$(var.ServicePublishDir)\TradingBot.Service.exe" />
+      </Files>
+    </ComponentGroup>
+
+    <ComponentGroup Id="DesktopFiles" Directory="DESKTOPDIR">
+      <Files Include="$(var.DesktopPublishDir)\**" />
+    </ComponentGroup>
+
+    <Component Id="ServiceRegistration" Directory="SERVICEDIR" Bitness="always64">
+      <File Id="ServiceExeForInstall" Source="$(var.ServicePublishDir)\TradingBot.Service.exe" KeyPath="yes" />
+
+      <!-- Service name "TradingBot" — must match Program.cs's
+           AddWindowsService(options => options.ServiceName = "TradingBot") exactly. -->
+      <ServiceInstall
+        Id="TradingBotServiceInstall"
+        Name="TradingBot"
+        DisplayName="TradingBot"
+        Description="Automated Binance trading service. Live trading is disabled by default; see the Live Gating tab in the TradingBot desktop app."
+        Start="auto"
+        Type="ownProcess"
+        ErrorControl="normal"
+        Account="LocalSystem" />
+      <ServiceControl
+        Id="TradingBotServiceControl"
+        Name="TradingBot"
+        Start="install"
+        Stop="both"
+        Remove="uninstall"
+        Wait="yes" />
+
+      <!-- Pre-creates the "TradingBot" Windows Event Log source while the installer is elevated —
+           closes the exact gap Service/Program.cs's own comment names: creating an event source
+           on first use requires administrator rights, which the running-as-LocalSystem Service
+           process already has, but this makes source creation happen deterministically at install
+           time rather than racily on the service's first logged event. -->
+      <RegistryKey Root="HKLM" Key="SYSTEM\CurrentControlSet\Services\EventLog\Application\TradingBot">
+        <RegistryValue Type="expandable" Name="EventMessageFile" Value="[SERVICEDIR]TradingBot.Service.exe" />
+        <RegistryValue Type="integer" Name="TypesSupported" Value="7" />
+      </RegistryKey>
+    </Component>
+
+    <Component Id="DesktopShortcut" Directory="AppProgramMenuFolder">
+      <Shortcut
+        Id="DesktopStartMenuShortcut"
+        Name="TradingBot"
+        Description="TradingBot desktop control panel"
+        Target="[DESKTOPDIR]TradingBot.Desktop.exe"
+        WorkingDirectory="DESKTOPDIR" />
+      <RemoveFolder Id="RemoveAppProgramMenuFolder" On="uninstall" />
+      <RegistryValue Root="HKCU" Key="Software\TradingBot" Name="installed" Type="integer" Value="1" KeyPath="yes" />
+    </Component>
+
+    <Feature Id="Main" Title="TradingBot" Level="1">
+      <ComponentGroupRef Id="ServiceFiles" />
+      <ComponentGroupRef Id="DesktopFiles" />
+      <ComponentRef Id="ServiceRegistration" />
+      <ComponentRef Id="DesktopShortcut" />
+    </Feature>
+
+    <ui:WixUI Id="WixUI_Minimal" />
+    <WixVariable Id="WixUILicenseRtf" Value="License.rtf" Overridable="yes" />
+  </Package>
+</Wix>

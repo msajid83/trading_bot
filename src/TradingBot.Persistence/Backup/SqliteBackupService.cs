@@ -140,4 +140,34 @@ public sealed class SqliteBackupService(IDbContextFactory<TradingBotDbContext> c
                 integrityCheckResult,
                 chainVerification);
     }
+
+    /// <summary>
+    /// The other half of stage 40's "rollback": restores the live database from
+    /// <paramref name="backupPath"/>, refusing to do so unless <see cref="VerifyBackupIntegrityAsync"/>
+    /// first confirms the backup is both a structurally sound SQLite file and an unbroken audit
+    /// chain — restoring a corrupt or tampered backup would trade one bad state for another. The
+    /// live database is replaced only after the backup is proven trustworthy, and the caller is
+    /// responsible for ensuring no other connection is using the live database file while this
+    /// runs (the same "stop the service, then restore" ordering an installer's rollback action
+    /// must follow).
+    /// </summary>
+    public static async Task<BackupIntegrityResult> RestoreAsync(string backupPath, string liveDatabasePath, CancellationToken cancellationToken)
+    {
+        BackupIntegrityResult integrity = await VerifyBackupIntegrityAsync(backupPath, cancellationToken).ConfigureAwait(false);
+
+        if (!integrity.IsValid)
+        {
+            return integrity;
+        }
+
+        string? directory = Path.GetDirectoryName(liveDatabasePath);
+        if (!string.IsNullOrEmpty(directory))
+        {
+            Directory.CreateDirectory(directory);
+        }
+
+        File.Copy(backupPath, liveDatabasePath, overwrite: true);
+
+        return integrity;
+    }
 }

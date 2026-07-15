@@ -112,6 +112,79 @@ public sealed class SqliteBackupServiceTests : IDisposable
         result.ChainVerification.FirstInvalidSequenceNumber.Should().Be(1);
     }
 
+    // ---- RestoreAsync ----
+
+    [Fact]
+    public async Task RestoreAsync_ValidBackup_CopiesItOverTheLiveDatabase()
+    {
+        var repository = new AuditLogRepository(_contextFactory);
+        await repository.AppendAsync("Type", "before-restore", Now(), CancellationToken.None);
+        await _sut.BackupAsync(_backupPath, CancellationToken.None);
+
+        string restoreTargetPath = Path.Combine(Path.GetTempPath(), $"TradingBotBackupTests_{Guid.NewGuid():N}.restored.db");
+        try
+        {
+            BackupIntegrityResult result = await SqliteBackupService.RestoreAsync(_backupPath, restoreTargetPath, CancellationToken.None);
+
+            result.IsValid.Should().BeTrue();
+            File.Exists(restoreTargetPath).Should().BeTrue();
+        }
+        finally
+        {
+            Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
+            if (File.Exists(restoreTargetPath))
+            {
+                File.Delete(restoreTargetPath);
+            }
+        }
+    }
+
+    [Fact]
+    public async Task RestoreAsync_CorruptedBackup_RefusesAndDoesNotTouchTheLiveDatabase()
+    {
+        await File.WriteAllBytesAsync(_backupPath, [0x00, 0x01, 0x02, 0x03, 0x04]);
+        string restoreTargetPath = Path.Combine(Path.GetTempPath(), $"TradingBotBackupTests_{Guid.NewGuid():N}.restored.db");
+
+        BackupIntegrityResult result = await SqliteBackupService.RestoreAsync(_backupPath, restoreTargetPath, CancellationToken.None);
+
+        result.IsValid.Should().BeFalse();
+        File.Exists(restoreTargetPath).Should().BeFalse("a corrupted backup must never be copied over the live database path");
+    }
+
+    [Fact]
+    public async Task RestoreAsync_NonExistentBackup_ReturnsInvalidWithoutThrowing()
+    {
+        string missingBackupPath = Path.Combine(Path.GetTempPath(), $"does-not-exist-{Guid.NewGuid():N}.db");
+        string restoreTargetPath = Path.Combine(Path.GetTempPath(), $"TradingBotBackupTests_{Guid.NewGuid():N}.restored.db");
+
+        BackupIntegrityResult result = await SqliteBackupService.RestoreAsync(missingBackupPath, restoreTargetPath, CancellationToken.None);
+
+        result.IsValid.Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task RestoreAsync_TamperedBackup_RefusesRestore()
+    {
+        var repository = new AuditLogRepository(_contextFactory);
+        await repository.AppendAsync("Type", "1", Now(), CancellationToken.None);
+        await _sut.BackupAsync(_backupPath, CancellationToken.None);
+
+        await using (var connection = new Microsoft.Data.Sqlite.SqliteConnection($"Data Source={_backupPath}"))
+        {
+            await connection.OpenAsync();
+            await using var command = connection.CreateCommand();
+            command.CommandText = "UPDATE AuditLogEntries SET Payload = 'tampered' WHERE SequenceNumber = 1;";
+            await command.ExecuteNonQueryAsync();
+        }
+
+        string restoreTargetPath = Path.Combine(Path.GetTempPath(), $"TradingBotBackupTests_{Guid.NewGuid():N}.restored.db");
+
+        BackupIntegrityResult result = await SqliteBackupService.RestoreAsync(_backupPath, restoreTargetPath, CancellationToken.None);
+
+        result.IsValid.Should().BeFalse();
+        File.Exists(restoreTargetPath).Should().BeFalse();
+    }
+
     [Fact]
     public void GetDefaultBackupPath_PlacesFileInABackupsSubdirectoryNextToTheDatabase()
     {

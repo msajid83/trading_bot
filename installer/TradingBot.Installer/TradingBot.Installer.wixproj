@@ -1,0 +1,30 @@
+<Project Sdk="WixToolset.Sdk/5.0.2">
+
+  <PropertyGroup>
+    <OutputType>Package</OutputType>
+    <Platform>x64</Platform>
+    <!-- This project sits outside TradingBot.slnx and is intentionally not governed by the main
+         repo's Central Package Management (Directory.Packages.props) — it has its own, much
+         smaller dependency surface (the WiX SDK and one extension), versioned directly here. -->
+    <ManagePackageVersionsCentrally>false</ManagePackageVersionsCentrally>
+    <!-- All three overridable from the command line by build-installer.ps1, e.g.
+         `dotnet build -p:ProductVersion=1.2.3.0 -p:ServicePublishDir=...`. Defaults let a bare
+         `dotnet build` (as used to validate this project's own well-formedness) still succeed,
+         producing an installer with empty Service/Desktop directories rather than failing. -->
+    <ProductVersion Condition="'$(ProductVersion)' == ''">1.0.0.0</ProductVersion>
+    <ServicePublishDir Condition="'$(ServicePublishDir)' == ''">$(MSBuildProjectDirectory)\publish\service</ServicePublishDir>
+    <DesktopPublishDir Condition="'$(DesktopPublishDir)' == ''">$(MSBuildProjectDirectory)\publish\desktop</DesktopPublishDir>
+    <DefineConstants>ProductVersion=$(ProductVersion);ServicePublishDir=$(ServicePublishDir);DesktopPublishDir=$(DesktopPublishDir)</DefineConstants>
+    <!-- ICE60 flags satellite culture-resource DLLs (e.g. WPF's zh-Hant\*.resources.dll) that a
+         self-contained .NET publish always includes, for not declaring an explicit language —
+         they are not fonts or companion files and this ICE's assumption does not apply to them.
+         Every real-world WiX packaging guide for self-contained .NET apps suppresses this exact
+         ICE for exactly this reason; it is not a defect this project's own authoring introduced. -->
+    <SuppressIces>ICE60</SuppressIces>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="WixToolset.UI.wixext" Version="5.0.2" />
+  </ItemGroup>
+
+</Project>

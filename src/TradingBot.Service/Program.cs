@@ -11,6 +11,7 @@ using TradingBot.Application.Audit;
 using TradingBot.Application.Charting;
 using TradingBot.Application.Configuration;
 using TradingBot.Application.Dashboard;
+using TradingBot.Application.Deployment;
 using TradingBot.Application.Diagnostics;
 using TradingBot.Application.Exchange;
 using TradingBot.Application.Execution;
@@ -24,6 +25,7 @@ using TradingBot.Contracts.Process;
 using TradingBot.Domain.Alerts;
 using TradingBot.Domain.Bot;
 using TradingBot.Domain.Configuration;
+using TradingBot.Domain.Deployment;
 using TradingBot.Domain.Diagnostics;
 using TradingBot.Domain.Futures;
 using TradingBot.Domain.Primitives;
@@ -49,6 +51,21 @@ using var singleInstanceGuard = new SingleInstanceGuard("TradingBot.Service");
 if (!singleInstanceGuard.IsPrimaryInstance)
 {
     Console.Error.WriteLine("Another instance of the TradingBot Service is already running. Exiting.");
+    return;
+}
+
+// Stage 40: supported-Windows validation, defense-in-depth alongside the installer's own launch
+// condition (which blocks installation on an unsupported OS in the first place) — copying files
+// onto an unsupported machine by hand, bypassing the installer entirely, must not silently
+// succeed. Checked before any hosting/DI work, the same "fail fast, before anything else" posture
+// the single-instance guard above already establishes.
+OperatingSystem currentOs = Environment.OSVersion;
+WindowsVersionInfo currentWindowsVersion = WindowsVersionInfo.Create(currentOs.Version.Major, currentOs.Version.Minor, currentOs.Version.Build);
+WindowsSupportValidationResult windowsSupport = WindowsSupportValidator.Validate(currentWindowsVersion, SupportedWindowsPolicy.Default);
+
+if (!windowsSupport.Supported)
+{
+    Console.Error.WriteLine($"Unsupported Windows version: {windowsSupport.Explanation}");
     return;
 }
 
@@ -84,15 +101,27 @@ DbContextOptions<TradingBotDbContext> dbContextOptions = new DbContextOptionsBui
     .UseSqlite(persistenceOptions.ConnectionString)
     .Options;
 
+// Reused for both the bootstrap repositories below and the DI-registered ones later, so
+// everything shares one factory instance.
+var dbContextFactory = new TradingBotDbContextFactory(dbContextOptions);
+
+// Stage 40: safe update workflow — an existing database (an upgrade, not a first-ever install)
+// is backed up and independently verified before any migration touches it, closing the gap the
+// pre-stage-40 startup path left open (SqliteBackupService existed since stage 07 but nothing
+// called it automatically). A fresh install has no existing database yet, so there is nothing
+// worth backing up — skipping it avoids cluttering first-run installs with a backup of nothing.
+if (File.Exists(persistenceOptions.DatabasePath))
+{
+    var preMigrationBackupService = new SqliteBackupService(dbContextFactory, persistenceOptions);
+    string preMigrationBackupPath = preMigrationBackupService.GetDefaultBackupPath(timeProvider.GetUtcNow());
+    await preMigrationBackupService.BackupAsync(preMigrationBackupPath, CancellationToken.None).ConfigureAwait(false);
+}
+
 // Apply any pending migrations before anything else touches the database.
 await using (var migrationContext = new TradingBotDbContext(dbContextOptions))
 {
     await migrationContext.Database.MigrateAsync().ConfigureAwait(false);
 }
-
-// Reused for both the bootstrap repositories below and the DI-registered ones later, so
-// everything shares one factory instance.
-var dbContextFactory = new TradingBotDbContextFactory(dbContextOptions);
 
 var startupMarkerRepository = new StartupMarkerRepository(dbContextFactory);
 var auditLogRepository = new AuditLogRepository(dbContextFactory);
@@ -324,6 +353,17 @@ builder.Services.AddSingleton(FuturesRiskParameters.Default);
 builder.Services.AddSingleton<FuturesRiskEvaluationService>();
 builder.Services.AddSingleton(FuturesCircuitBreakerParameters.Default);
 builder.Services.AddSingleton<FuturesCircuitBreakerService>();
+
+// Stage 40: installer, upgrade/repair/uninstall/rollback, safe update workflow, and
+// supported-Windows validation. SafeUpdateOrchestrator exists for the installer's own custom
+// action (or a future update-checker stage) to call before ever applying an update in place — no
+// production code in this build calls it automatically, the same "registered but dormant until
+// called" posture stage 38/39's futures services already have.
+builder.Services.AddSingleton(SupportedWindowsPolicy.Default);
+builder.Services.AddSingleton<IDatabaseBackupPort, SqliteBackupDatabasePort>();
+builder.Services.AddSingleton(sp => new SafeUpdateOrchestrator(
+    sp.GetRequiredService<IDatabaseBackupPort>(), sp.GetRequiredService<TrustedSignerRegistry>(),
+    sp.GetRequiredService<SupportedWindowsPolicy>(), typeof(Worker).Assembly.GetName().Version ?? new Version(0, 0, 0)));
 
 builder.Services.AddHostedService<Worker>();
 builder.Services.AddHostedService<IpcHealthHostedService>();
