@@ -53,4 +53,20 @@ public sealed class BinanceRestClientOptions
         MaxRetryDelay = TimeSpan.FromSeconds(10),
         ListenKeyKeepAliveInterval = TimeSpan.FromMinutes(30),
     };
+
+    /// <summary>Binance USDS-M Futures Testnet — stage 38's foundation for the objective's
+    /// "Futures Testnet adapters," entirely separate from <see cref="Testnet"/>'s Spot Testnet
+    /// (different host, different accounts, different credential pair). Like <see cref="Testnet"/>,
+    /// no production/mainnet futures configuration exists anywhere in this codebase, per the master
+    /// prompt's "futures remain disabled until separately approved" rule.</summary>
+    public static BinanceRestClientOptions FuturesTestnet { get; } = new()
+    {
+        BaseUrl = "https://testnet.binancefuture.com",
+        WebSocketBaseUrl = "wss://stream.binancefuture.com",
+        RequestTimeout = TimeSpan.FromSeconds(10),
+        MaxAttempts = 4,
+        BaseRetryDelay = TimeSpan.FromMilliseconds(500),
+        MaxRetryDelay = TimeSpan.FromSeconds(10),
+        ListenKeyKeepAliveInterval = TimeSpan.FromMinutes(30),
+    };
 }

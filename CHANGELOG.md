@@ -5,6 +5,39 @@ All notable changes to this project are documented in this file. Format follows
 
 ## [Unreleased]
 
+### Added — Stage 38: Optional USDS-M Futures Foundation
+
+- `Domain.Futures`: `MarginType`/`PositionMode` enums, `FuturesSymbolInfo`/
+  `FuturesExchangeInformation` (reusing `Exchange.RateLimitRule`/`SymbolTradingStatus`/
+  `PriceFilter`/`LotSizeFilter` as-is — futures' filter/rate-limit wire shapes are identical to
+  spot's), `MarkPriceSample`, `FundingRateEvent`, `OpenInterestSample`, `FuturesPosition`
+  (reuses `Positions.PositionSide` as a nullable field — `null` represents Binance's one-way-mode
+  `"BOTH"` sentinel), `FuturesAccountSnapshot` — all read-only value objects, no order-execution
+  concept anywhere.
+- `Domain.Futures.FuturesTradingGateEvaluator` — the objective's "margin/position-mode validation,
+  isolated default and hard gating" made concrete: denies unless `SafetyCeilings.
+  FuturesTradingPermitted` is true (always `false` today, unchanged by this stage), the account's
+  `PositionMode` is `OneWay`, and every open position's `MarginType` is `Isolated`, reporting every
+  failing condition at once. No production code calls this yet — it is the checkpoint a future,
+  separately-approved stage's order-execution path must call first.
+- `Application.Futures`: `IFuturesExchangeInfoClient`, `IFuturesMarkPriceClient`,
+  `IFuturesFundingRateClient`, `IFuturesOpenInterestClient`, `IFuturesAccountClient` (read-only
+  ports); `FuturesTradingGateService` orchestrates fetching live position-mode/position evidence
+  and combining it with `SafetyCeilings.FuturesTradingPermitted` via the evaluator above.
+- `Infrastructure.Binance`: `BinanceRestClientOptions.FuturesTestnet` (a third static instance,
+  pointed exclusively at `https://testnet.binancefuture.com` — no mainnet futures configuration
+  exists anywhere in this codebase), `BinanceFuturesTestnetApiCredentialReader` (its own vault key
+  pair, distinct from both spot credential readers), `BinanceFuturesExchangeInfoClient`,
+  `BinanceFuturesMarkPriceClient`, `BinanceFuturesFundingRateClient`,
+  `BinanceFuturesOpenInterestClient`, `BinanceFuturesAccountClient`.
+- `Service/Program.cs` — five new read-only futures client registrations sharing one lazily-
+  constructed `ResilientHttpRequestExecutor`, plus `FuturesTradingGateService`; no futures
+  order-execution client, coordinator, or gateway interface registered anywhere, per the master
+  prompt's "futures remain disabled until separately approved" rule.
+- 68 new tests across Domain (44), Application (5), and Infrastructure (19). Full solution: 1,964
+  tests passing, 0 warnings, 0 errors; `TradingBot.ArchitectureTests` unchanged at 9 tests.
+- ADR 0039 (optional USDS-M futures foundation).
+
 ### Added — Stage 37: Testnet Readiness and Live Gating
 
 - `Domain.LiveGating.SoakEvaluator`/`SoakCriteria`/`SoakResult` — evaluates a

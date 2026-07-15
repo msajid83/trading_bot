@@ -14,6 +14,7 @@ using TradingBot.Application.Dashboard;
 using TradingBot.Application.Diagnostics;
 using TradingBot.Application.Exchange;
 using TradingBot.Application.Execution;
+using TradingBot.Application.Futures;
 using TradingBot.Application.MarketData;
 using TradingBot.Application.Notifications;
 using TradingBot.Application.Persistence;
@@ -275,6 +276,41 @@ builder.Services.AddSingleton<IMachineIdentityProvider, MachineIdentityProvider>
 builder.Services.AddSingleton<MachineBoundUnlockRegistry>();
 builder.Services.AddSingleton<LiveTradingUnlockService>();
 builder.Services.AddSingleton<LiveTradingAutoRevocationMonitor>();
+
+// Stage 38: Optional USDS-M Futures Testnet foundation — market-data/account read adapters
+// only. This is a deliberately separate HttpClient/options/executor from every wiring above,
+// pointed exclusively at BinanceRestClientOptions.FuturesTestnet
+// (https://testnet.binancefuture.com) with its own credential pair
+// (BinanceFuturesTestnetApiCredentialReader) read from the same DPAPI vault. No futures
+// order-execution client is registered anywhere in this file — SafetyCeilings.
+// FuturesTradingPermitted stays hard-coded false (see SafetyCeilings.cs), so
+// FuturesTradingGateEvaluator always denies, and no code path in this codebase can submit a
+// futures order, per the master prompt's "futures remain disabled until separately approved"
+// rule. The executor is shared, lazily constructed on first resolution, across all four
+// read-only futures clients below, the same manual-construction idiom stage 25's Testnet order
+// gateway already established for a second BinanceRestClientOptions/ResilientHttpRequestExecutor
+// pairing that can't be registered as its own unkeyed DI singleton.
+BinanceRestClientOptions binanceFuturesTestnetOptions = BinanceRestClientOptions.FuturesTestnet;
+var binanceFuturesTestnetHttpClient = new HttpClient { Timeout = binanceFuturesTestnetOptions.RequestTimeout };
+ResilientHttpRequestExecutor? binanceFuturesTestnetExecutor = null;
+
+ResilientHttpRequestExecutor GetBinanceFuturesTestnetExecutor(IServiceProvider sp) => binanceFuturesTestnetExecutor ??= new ResilientHttpRequestExecutor(
+    binanceFuturesTestnetHttpClient, sp.GetRequiredService<TimeProvider>(), new RateLimitUsageTracker(),
+    sp.GetRequiredService<ILoggerFactory>().CreateLogger<ResilientHttpRequestExecutor>(), binanceFuturesTestnetOptions);
+
+builder.Services.AddSingleton<IFuturesExchangeInfoClient>(sp => new BinanceFuturesExchangeInfoClient(
+    GetBinanceFuturesTestnetExecutor(sp), binanceFuturesTestnetOptions,
+    sp.GetRequiredService<ILoggerFactory>().CreateLogger<BinanceFuturesExchangeInfoClient>()));
+builder.Services.AddSingleton<IFuturesMarkPriceClient>(sp => new BinanceFuturesMarkPriceClient(
+    GetBinanceFuturesTestnetExecutor(sp), binanceFuturesTestnetOptions));
+builder.Services.AddSingleton<IFuturesFundingRateClient>(sp => new BinanceFuturesFundingRateClient(
+    GetBinanceFuturesTestnetExecutor(sp), binanceFuturesTestnetOptions));
+builder.Services.AddSingleton<IFuturesOpenInterestClient>(sp => new BinanceFuturesOpenInterestClient(
+    GetBinanceFuturesTestnetExecutor(sp), binanceFuturesTestnetOptions));
+builder.Services.AddSingleton<IFuturesAccountClient>(sp => new BinanceFuturesAccountClient(
+    GetBinanceFuturesTestnetExecutor(sp), binanceFuturesTestnetOptions, sp.GetRequiredService<ISecretVault>(), sp.GetRequiredService<TimeProvider>()));
+builder.Services.AddSingleton(SafetyCeilings.Default);
+builder.Services.AddSingleton<FuturesTradingGateService>();
 
 builder.Services.AddHostedService<Worker>();
 builder.Services.AddHostedService<IpcHealthHostedService>();
